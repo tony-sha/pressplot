@@ -35,8 +35,8 @@ function runCli(args: string[], input?: string) {
 
 describe("Wave-3 Full-Stack E2E Integration", () => {
   it("exports unified browser-safe pressPlotCore with all 17 charts and 9+1 themes", () => {
-    expect(VERSION).toBe("0.1.0");
-    expect(pressPlotCore.version).toBe("0.1.0");
+    expect(VERSION).toBe("0.1.1");
+    expect(pressPlotCore.version).toBe("0.1.1");
     expect(listThemes()).toHaveLength(10); // 9 concrete + auto
     expect(getTheme("editorial").id).toBe("editorial");
     expect(getTheme("auto").id).toBe("editorial");
@@ -97,7 +97,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
 
     const ver = runCli(["--version"]);
     expect(ver.status).toBe(0);
-    expect(ver.stdout.trim()).toBe("0.1.0");
+    expect(ver.stdout.trim()).toBe("0.1.1");
 
     const themes = runCli(["themes", "--json"]);
     expect(themes.status).toBe(0);

@@ -60,6 +60,9 @@ jobs:
             if (srv.version !== pkg.version) {
               throw new Error(`server.json version (${srv.version}) !== package.json version (${pkg.version})`);
             }
+            if (pkg.mcpName !== srv.name) {
+              throw new Error(`package.json mcpName (${pkg.mcpName}) !== server.json name (${srv.name})`);
+            }
             if (!srv.description || srv.description.length > 100) {
               throw new Error(`server.json description must be 1..100 chars, got ${srv.description?.length ?? 0}`);
             }
