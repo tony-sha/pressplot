@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';"
+    />
+    <meta
+      name="description"
+      content="PressPlot — Zero-dependency deterministic SVG & interactive HTML chart and bespoke infographic engine for AI coding agents. 17 chart types × 9 art-directed design systems."
+    />
+    <meta name="theme-color" content="#F8F4EC" />
+    <title>PressPlot — Publication-Grade Charts &amp; Bespoke Infographics</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "PressPlot",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Linux, Windows",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://tony-sha.github.io/pressplot/",
+        "downloadUrl": "https://www.npmjs.com/package/pressplot",
+        "codeRepository": "https://github.com/tony-sha/pressplot",
+        "softwareVersion": "0.1.0",
+        "description": "Zero-dependency deterministic SVG and interactive HTML engine delivering 17 chart types (8 core + 9 bespoke infographics) across 9 art-directed design systems via CLI, MCP Server, Agent Skill, Pi Extension, and browser ESM.",
+        "author": {
+          "@type": "Person",
+          "name": "tony-sha",
+          "url": "https://github.com/tony-sha"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <div class="header-inner">
+          <a class="brand" href="#top" aria-label="PressPlot Home">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-word">PressPlot</span>
+            <span class="brand-version">v0.1.0</span>
+          </a>
+          <nav class="site-nav" aria-label="Primary navigation">
+            <a href="#playground" data-i18n="navPlayground">Playground</a>
+            <a href="#themes" data-i18n="navThemes">Art Systems</a>
+            <a href="#quickstart" data-i18n="navQuickstart">Quickstart</a>
+            <a
+              href="https://github.com/tony-sha/pressplot"
+              target="_blank"
+              rel="noopener noreferrer"
+              >GitHub</a
+            >
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button
+                type="button"
+                id="lang-en"
+                class="lang-btn is-active"
+                aria-pressed="true"
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                id="lang-zh"
+                class="lang-btn"
+                aria-pressed="false"
+              >
+                中文
+              </button>
+            </div>
+          </nav>
+        </div>
+      </header>
+
+      <main id="top">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-kicker" data-i18n="heroKicker">
+            ZERO-DEPENDENCY SVG &amp; INFOGRAPHIC ENGINE
+          </div>
+          <h1 id="hero-title" class="hero-title" data-i18n="heroTitle">
+            Publication-grade charts your coding agent cannot accidentally break.
+          </h1>
+          <p class="hero-subtitle" data-i18n="heroSubtitle">
+            Deterministic SVG and self-contained interactive HTML — 8 core
+            publication charts and 9 bespoke infographics across 9 art-directed
+            design systems. Zero runtime dependencies, zero headless browser,
+            runs identically in Node.js and your browser.
+          </p>
+          <div class="hero-actions">
+            <a
+              href="#playground"
+              class="btn btn-primary"
+              data-i18n="heroCtaPlay"
+              >Open Live Playground</a
+            >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="hero-copy-npx"
+              data-copy="npx -y pressplot mcp"
+            >
+              npx -y pressplot mcp
+            </button>
+            <a
+              href="#quickstart"
+              class="btn btn-ghost"
+              data-i18n="heroCtaQuick"
+              >4-Surface Setup →</a
+            >
+          </div>
+          <dl class="hero-stats" aria-label="Key specifications">
+            <div>
+              <dt data-i18n="statDepsLabel">Runtime deps</dt>
+              <dd>0</dd>
+            </div>
+            <div>
+              <dt data-i18n="statChartsLabel">Chart types</dt>
+              <dd>17</dd>
+            </div>
+            <div>
+              <dt data-i18n="statThemesLabel">Art systems</dt>
+              <dd>9 + Auto</dd>
+            </div>
+            <div>
+              <dt data-i18n="statLicenseLabel">License</dt>
+              <dd>MIT</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section
+          id="playground"
+          class="playground-section"
+          aria-labelledby="playground-heading"
+        >
+          <div class="section-head">
+            <div>
+              <p class="section-kicker" data-i18n="playKicker">
+                INTERACTIVE WORKBENCH
+              </p>
+              <h2 id="playground-heading" data-i18n="playTitle">
+                Zero-backend live playground
+              </h2>
+            </div>
+            <div class="canvas-controls">
+              <div
+                class="segmented"
+                role="group"
+                aria-label="GitHub canvas mode"
+              >
+                <button
+                  type="button"
+                  id="canvas-light"
+                  class="seg-btn is-active"
+                  aria-pressed="true"
+                  data-i18n="canvasLight"
+                >
+                  GitHub Light #FFFFFF
+                </button>
+                <button
+                  type="button"
+                  id="canvas-dark"
+                  class="seg-btn"
+                  aria-pressed="false"
+                  data-i18n="canvasDark"
+                >
+                  GitHub Dark #0D1117
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-strip">
+            <div class="control-group">
+              <div class="control-label" data-i18n="presetLabel">
+                Chart preset (17 types + CJK)
+              </div>
+              <div
+                id="preset-groups"
+                class="preset-groups"
+                aria-label="Chart presets"
+              ></div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label" data-i18n="themeLabel">
+                Art-directed system (9 + auto)
+              </div>
+              <div
+                id="theme-strip"
+                class="theme-strip"
+                aria-label="Theme selector"
+              ></div>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <div class="stage-column">
+              <div
+                id="github-simulator"
+                class="github-sim is-light"
+                aria-live="polite"
+              >
+                <div class="github-sim-bar">
+                  <span class="github-sim-dot"></span>
+                  <span class="github-sim-title">README.md</span>
+                  <span id="sim-meta" class="github-sim-meta"
+                    >Loading engine…</span
+                  >
+                </div>
+                <div class="github-sim-body">
+                  <div
+                    id="preview-mount"
+                    class="preview-mount"
+                    role="img"
+                    aria-label="Rendered PressPlot SVG preview"
+                  ></div>
+                </div>
+              </div>
+
+              <div class="action-bar" role="toolbar" aria-label="Export actions">
+                <button
+                  type="button"
+                  id="btn-download-svg"
+                  class="btn btn-primary btn-sm"
+                  data-i18n="actDownloadSvg"
+                >
+                  Download SVG
+                </button>
+                <button
+                  type="button"
+                  id="btn-download-html"
+                  class="btn btn-secondary btn-sm"
+                  data-i18n="actDownloadHtml"
+                >
+                  Download HTML
+                </button>
+                <button
+                  type="button"
+                  id="btn-copy-picture"
+                  class="btn btn-secondary btn-sm"
+                  data-i18n="actCopyPicture"
+                >
+                  Copy &lt;picture&gt; MD
+                </button>
+                <button
+                  type="button"
+                  id="btn-copy-cli"
+                  class="btn btn-secondary btn-sm"
+                  data-i18n="actCopyCli"
+                >
+                  Copy npx CLI
+                </button>
+              </div>
+
+              <section class="linter-card" aria-labelledby="linter-heading">
+                <div class="linter-head">
+                  <div>
+                    <h3 id="linter-heading" data-i18n="lintTitle">
+                      Anti-Slop Linter
+                    </h3>
+                    <p
+                      id="linter-summary"
+                      class="linter-summary"
+                      data-i18n="lintWaiting"
+                    >
+                      Waiting for live spec evaluation…
+                    </p>
+                  </div>
+                  <div id="linter-score" class="score-ring" aria-live="polite">
+                    <span class="score-value">--</span>
+                    <span class="score-max">/100</span>
+                  </div>
+                </div>
+                <ul
+                  id="linter-findings"
+                  class="findings-list"
+                  aria-label="Linter findings"
+                ></ul>
+              </section>
+            </div>
+
+            <aside class="editor-column" aria-label="Spec and CSV editor">
+              <div class="editor-card">
+                <div class="editor-tabs" role="tablist">
+                  <button
+                    type="button"
+                    id="tab-json"
+                    class="editor-tab is-active"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="panel-json"
+                    data-i18n="tabJson"
+                  >
+                    JSON Spec
+                  </button>
+                  <button
+                    type="button"
+                    id="tab-csv"
+                    class="editor-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="panel-csv"
+                    data-i18n="tabCsv"
+                  >
+                    CSV → Auto-Chart
+                  </button>
+                </div>
+
+                <div
+                  id="panel-json"
+                  class="editor-panel"
+                  role="tabpanel"
+                  aria-labelledby="tab-json"
+                >
+                  <div class="editor-toolbar">
+                    <label
+                      class="editor-hint"
+                      for="json-editor"
+                      data-i18n="jsonHint"
+                    >
+                      Edit any ChartSpec field — renders live in-browser
+                    </label>
+                    <button
+                      type="button"
+                      id="btn-format-json"
+                      class="text-btn"
+                      data-i18n="btnFormat"
+                    >
+                      Format
+                    </button>
+                  </div>
+                  <textarea
+                    id="json-editor"
+                    class="code-editor"
+                    spellcheck="false"
+                    aria-label="ChartSpec JSON editor"
+                  ></textarea>
+                </div>
+
+                <div
+                  id="panel-csv"
+                  class="editor-panel is-hidden"
+                  role="tabpanel"
+                  aria-labelledby="tab-csv"
+                >
+                  <div class="editor-toolbar">
+                    <input
+                      type="text"
+                      id="csv-intent"
+                      class="intent-input"
+                      placeholder="Optional intent (e.g. compare regions, trend)…"
+                      aria-label="Chart intent"
+                    />
+                    <button
+                      type="button"
+                      id="btn-load-csv-sample"
+                      class="text-btn"
+                      data-i18n="btnLoadSample"
+                    >
+                      Load sample
+                    </button>
+                  </div>
+                  <textarea
+                    id="csv-editor"
+                    class="code-editor"
+                    spellcheck="false"
+                    aria-label="CSV input editor"
+                    placeholder="Paste RFC 4180 CSV rows here…"
+                  ></textarea>
+                  <div class="csv-actions">
+                    <button
+                      type="button"
+                      id="btn-auto-chart"
+                      class="btn btn-primary btn-sm"
+                      data-i18n="btnAutoChart"
+                    >
+                      Paste CSV → Auto-Chart
+                    </button>
+                    <span
+                      id="csv-status"
+                      class="csv-status"
+                      aria-live="polite"
+                    ></span>
+                  </div>
+                  <div id="recommend-box" class="recommend-box is-hidden"></div>
+                </div>
+
+                <div
+                  id="editor-error"
+                  class="editor-error is-hidden"
+                  role="alert"
+                ></div>
+
+                <div class="telemetry-row" id="telemetry-row"></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <section
+          id="themes"
+          class="themes-section"
+          aria-labelledby="themes-heading"
+        >
+          <div class="section-head">
+            <div>
+              <p class="section-kicker" data-i18n="themesKicker">
+                ART DIRECTION
+              </p>
+              <h2 id="themes-heading" data-i18n="themesTitle">
+                Nine distinct visual grammars — never flat color swaps
+              </h2>
+            </div>
+          </div>
+          <div id="theme-gallery-grid" class="theme-gallery-grid"></div>
+        </section>
+
+        <section
+          id="quickstart"
+          class="quickstart-section"
+          aria-labelledby="quickstart-heading"
+        >
+          <div class="section-head">
+            <div>
+              <p class="section-kicker" data-i18n="quickKicker">
+                10-SECOND SETUP
+              </p>
+              <h2 id="quickstart-heading" data-i18n="quickTitle">
+                One zero-dependency package, four agent surfaces
+              </h2>
+            </div>
+          </div>
+
+          <div class="quickstart-grid">
+            <article class="quick-card">
+              <h3 data-i18n="qcCliTitle">CLI (zero install)</h3>
+              <p data-i18n="qcCliDesc">
+                Render JSON specs or CSV files straight to deterministic SVG or
+                interactive HTML.
+              </p>
+              <pre><code>npx pressplot from-csv data.csv \
+  --type auto --x quarter --y ms \
+  --title "Latency dropped 62%" \
+  --theme editorial -o chart.svg</code></pre>
+              <button
+                type="button"
+                class="copy-chip"
+                data-copy='npx pressplot from-csv data.csv --type auto --x quarter --y ms --title "Latency dropped 62%" --theme editorial -o chart.svg'
+                data-i18n="btnCopy"
+              >
+                Copy
+              </button>
+            </article>
+
+            <article class="quick-card">
+              <h3 data-i18n="qcMcpTitle">MCP Server (Claude / Cursor / Codex)</h3>
+              <p data-i18n="qcMcpDesc">
+                Dual-framing stdio MCP server with 6 tools and fail-closed
+                --output-dir write sandbox.
+              </p>
+              <pre><code>{
+  "mcpServers": {
+    "pressplot": {
+      "command": "npx",
+      "args": ["-y", "pressplot", "mcp", "--output-dir", "./charts"]
+    }
+  }
+}</code></pre>
+              <button
+                type="button"
+                class="copy-chip"
+                data-copy='{"mcpServers":{"pressplot":{"command":"npx","args":["-y","pressplot","mcp","--output-dir","./charts"]}}}'
+                data-i18n="btnCopy"
+              >
+                Copy
+              </button>
+            </article>
+
+            <article class="quick-card">
+              <h3 data-i18n="qcPiTitle">Pi Coding Agent</h3>
+              <p data-i18n="qcPiDesc">
+                Native extension registering 4 compact tools plus slash commands
+                /pressplot-themes and /pressplot-lint.
+              </p>
+              <pre><code>pi install npm:pressplot
+# or directly from GitHub
+pi install git:github.com/tony-sha/pressplot</code></pre>
+              <button
+                type="button"
+                class="copy-chip"
+                data-copy="pi install npm:pressplot"
+                data-i18n="btnCopy"
+              >
+                Copy
+              </button>
+            </article>
+
+            <article class="quick-card">
+              <h3 data-i18n="qcSkillTitle">Universal Agent Skill</h3>
+              <p data-i18n="qcSkillDesc">
+                Ships skills/pressplot/SKILL.md for Claude Code, Codex, Cursor,
+                and Pi workflows.
+              </p>
+              <pre><code>npx skills add tony-sha/pressplot
+# or install locally via npm
+npm install -D pressplot</code></pre>
+              <button
+                type="button"
+                class="copy-chip"
+                data-copy="npx skills add tony-sha/pressplot"
+                data-i18n="btnCopy"
+              >
+                Copy
+              </button>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-inner">
+          <div>
+            <strong>PressPlot</strong> · MIT License · Copyright &copy; 2026
+            tony-sha
+          </div>
+          <div class="footer-links">
+            <a
+              href="https://github.com/tony-sha/pressplot"
+              target="_blank"
+              rel="noopener noreferrer"
+              >GitHub</a
+            >
+            <a
+              href="https://www.npmjs.com/package/pressplot"
+              target="_blank"
+              rel="noopener noreferrer"
+              >npm</a
+            >
+            <a
+              href="https://github.com/tony-sha/pressplot/blob/main/README.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Docs (EN)</a
+            >
+            <a
+              href="https://github.com/tony-sha/pressplot/blob/main/README.zh-CN.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              >文档 (中文)</a
+            >
+          </div>
+        </div>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
