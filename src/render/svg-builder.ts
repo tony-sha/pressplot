@@ -44,7 +44,7 @@ export function formatAttrs(attrs?: SvgAttrs): string {
     }
 
     // Strict compatibility guard: never allow CSS var() inside XML presentation attrs
-    if (serialized.includes("var(")) {
+    if (/var\s*\(/i.test(serialized)) {
       throw new Error(
         `CSS var() is forbidden in SVG XML attribute "${key}" for static viewer compatibility.`,
       );

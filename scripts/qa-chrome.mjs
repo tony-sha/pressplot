@@ -3,11 +3,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS_DIR = path.join(REPO_ROOT, "docs", "assets");
 const SITE_DIR = path.join(REPO_ROOT, "site");
+const DIST_INDEX = path.join(REPO_ROOT, "dist", "index.js");
 const CHROME_PATH =
   process.env.CHROME_PATH ||
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -22,7 +23,7 @@ const MIME = new Map([
   [".json", "application/json; charset=utf-8"],
 ]);
 
-function startStaticServer() {
+function startStaticServer(htmlFixtures = new Map()) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
@@ -32,6 +33,18 @@ function startStaticServer() {
         res.end(
           `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff;}</style></head><body><div id="host"></div></body></html>`,
         );
+        return;
+      }
+      if (urlPath.startsWith("/__qa_html__/")) {
+        const key = urlPath.slice("/__qa_html__/".length).replace(/\.html$/, "");
+        const html = htmlFixtures.get(key);
+        if (!html) {
+          res.writeHead(404);
+          res.end("Fixture not found");
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(html);
         return;
       }
       if (urlPath.startsWith("/assets/")) {
@@ -466,6 +479,93 @@ async function auditPlayground(cdp, sessionId, baseUrl) {
   return { ...sweep, errors, cspViolations };
 }
 
+async function auditInteractiveHtml(cdp, sessionId, baseUrl, chartType) {
+  const errors = [];
+  const cspViolations = [];
+  const onConsole = (params, sid) => {
+    if (sid === sessionId && params.type === "error") {
+      errors.push(params.args.map((a) => a.value ?? a.description ?? "").join(" "));
+    }
+  };
+  const onExc = (params, sid) => {
+    if (sid === sessionId) {
+      errors.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || "exception");
+    }
+  };
+  cdp.on("Runtime.consoleAPICalled", onConsole);
+  cdp.on("Runtime.exceptionThrown", onExc);
+
+  await waitForLoad(cdp, sessionId, `${baseUrl}/__qa_html__/${encodeURIComponent(chartType)}.html`);
+  const probe = await evaluate(
+    cdp,
+    sessionId,
+    `(async () => {
+      const violations = [];
+      document.addEventListener("securitypolicyviolation", (e) => {
+        violations.push(e.violatedDirective + ": " + e.blockedURI);
+      });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const card = document.querySelector(".pp-card");
+      const tooltip = document.getElementById("pp-tooltip");
+      const marks = Array.from(document.querySelectorAll('.pp-card svg [data-interactive]:not([data-interactive=""])'));
+      if (!card || !tooltip || marks.length < 2) {
+        return { ok: false, error: "Missing card/tooltip/marks", markCount: marks.length, violations };
+      }
+
+      // Prefer a chord arc node (data-node) so bidirectional ribbon linking is verified directly
+      const target = marks.find((m) => m.hasAttribute("data-node")) || marks[0];
+      const rect = target.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, clientX: cx, clientY: cy }));
+      await new Promise((r) => requestAnimationFrame(r));
+
+      const tipVisible = tooltip.classList.contains("pp-visible");
+      const tipText = (tooltip.textContent || "").trim();
+      const focusing = card.classList.contains("pp-focusing");
+      const dimCount = card.querySelectorAll('.pp-card svg .pp-dim, svg .pp-dim').length;
+
+      let bidirectionalOk = true;
+      let linkedRibbons = 0;
+      if (target.hasAttribute("data-node")) {
+        const nodeId = target.getAttribute("data-node");
+        const connected = marks.filter((m) => {
+          const ns = (m.getAttribute("data-nodes") || "").split(/[\\s,]+/).filter(Boolean);
+          return ns.indexOf(nodeId) !== -1;
+        });
+        linkedRibbons = connected.length;
+        bidirectionalOk = connected.length > 0 && connected.every((m) => !m.classList.contains("pp-dim"));
+      }
+
+      card.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, clientX: 0, clientY: 0 }));
+      await new Promise((r) => requestAnimationFrame(r));
+      const clearedAfterLeave =
+        !tooltip.classList.contains("pp-visible") &&
+        !card.classList.contains("pp-focusing") &&
+        card.querySelectorAll(".pp-dim").length === 0;
+
+      return {
+        ok: tipVisible && tipText.length > 0 && focusing && dimCount > 0 && bidirectionalOk && clearedAfterLeave,
+        markCount: marks.length,
+        tipVisible,
+        tipTextLength: tipText.length,
+        focusing,
+        dimCount,
+        bidirectionalOk,
+        linkedRibbons,
+        clearedAfterLeave,
+        violations,
+      };
+    })()`,
+  );
+
+  if (Array.isArray(probe.violations)) {
+    cspViolations.push(...probe.violations);
+  }
+  return { chartType, ...probe, errors, cspViolations };
+}
+
 async function main() {
   if (!fs.existsSync(CHROME_PATH)) {
     throw new Error(`Google Chrome not found at "${CHROME_PATH}".`);
@@ -478,7 +578,21 @@ async function main() {
     throw new Error(`No SVG files found in ${ASSETS_DIR}. Run "npm run gallery" first.`);
   }
 
-  const { server, port } = await startStaticServer();
+  // Build interactive HTML fixtures for bespoke P1 hover verification
+  const htmlFixtureTypes = ["sankey", "chord", "sunburst", "focal-bubble"];
+  const htmlFixtures = new Map();
+  if (fs.existsSync(DIST_INDEX)) {
+    const core = await import(pathToFileURL(DIST_INDEX).href);
+    for (const ct of htmlFixtureTypes) {
+      const ex = core.getExample(ct);
+      if (ex) {
+        const res = core.renderChart(ex.spec, { format: "html", theme: ex.defaultTheme });
+        htmlFixtures.set(ct, res.html);
+      }
+    }
+  }
+
+  const { server, port } = await startStaticServer(htmlFixtures);
   const baseUrl = `http://127.0.0.1:${port}`;
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pressplot-qa-chrome-"));
   let chromeChild = null;
@@ -530,6 +644,20 @@ async function main() {
       }
     }
 
+    // Interactive HTML hover verification (bespoke P1 regression check)
+    const htmlFailures = [];
+    for (const [ct] of htmlFixtures.entries()) {
+      const hp = await createPageClient(cdp);
+      const hr = await auditInteractiveHtml(cdp, hp.sessionId, baseUrl, ct);
+      if (!hr.ok || hr.errors.length > 0 || hr.cspViolations.length > 0) {
+        htmlFailures.push(hr);
+        console.log(`FAIL interactive HTML (${ct}): ${JSON.stringify(hr)}`);
+      } else {
+        const extra = ct === "chord" ? `, linkedRibbons=${hr.linkedRibbons}` : "";
+        console.log(`PASS interactive HTML (${ct}): marks=${hr.markCount}, dim=${hr.dimCount}, tipLen=${hr.tipTextLength}${extra}, cleared=${hr.clearedAfterLeave}`);
+      }
+    }
+
     // Playground audit
     const pg = await createPageClient(cdp);
     const pgReport = await auditPlayground(cdp, pg.sessionId, baseUrl);
@@ -541,6 +669,7 @@ async function main() {
     const hasError =
       svgFailures.length > 0 ||
       consoleErrors.length > 0 ||
+      htmlFailures.length > 0 ||
       pgReport.failures.length > 0 ||
       pgReport.errors.length > 0 ||
       pgReport.cspViolations.length > 0;

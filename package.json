@@ -90,6 +90,7 @@
     "build:site": "node scripts/build-site.mjs",
     "gallery": "node scripts/build-gallery.mjs",
     "qa:chrome": "node scripts/qa-chrome.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
   }
 }

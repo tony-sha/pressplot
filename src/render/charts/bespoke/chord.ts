@@ -341,6 +341,7 @@ export function renderChord(
         "stroke-opacity": isHighlighted ? 0.65 : 0.18,
         "data-interactive": `rb-${k}`,
         "data-group": `ent-${rb.dominant}`,
+        "data-nodes": rb.i === rb.j ? `ent-${rb.i}` : `ent-${rb.i} ent-${rb.j}`,
         "data-tip": tip,
         ...(isRiso ? risographOverprintAttrs() : {}),
       }),
@@ -371,6 +372,7 @@ export function renderChord(
         {
           "data-interactive": `arc-${i}`,
           "data-group": `ent-${i}`,
+          "data-node": `ent-${i}`,
           "data-tip": tip,
         },
         [
@@ -498,6 +500,7 @@ export function renderChord(
           {
             "data-interactive": `led-${i}`,
             "data-group": `ent-${rb.dominant}`,
+            "data-nodes": rb.i === rb.j ? `ent-${rb.i}` : `ent-${rb.i} ent-${rb.j}`,
             "data-tip": `${pairLabel}: ${formatVal(rb.total)}`,
           },
           [

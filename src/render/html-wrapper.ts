@@ -249,11 +249,11 @@ html, body {
   height: auto;
   max-width: 100%;
 }
-.pp-card svg [data-interactive="true"] {
+.pp-card svg [data-interactive]:not([data-interactive=""]) {
   cursor: crosshair;
   transition: opacity 120ms ease;
 }
-.pp-card.pp-focusing svg [data-interactive="true"].pp-dim {
+.pp-card.pp-focusing svg [data-interactive]:not([data-interactive=""]).pp-dim {
   opacity: 0.22;
 }
 .pp-crosshair-v,
@@ -473,7 +473,7 @@ const VIEWER_JS = `
         chh.style.opacity = "0.2";
       }
 
-      var target = evt.target && evt.target.closest ? evt.target.closest('[data-interactive="true"]') : null;
+      var target = evt.target && evt.target.closest ? evt.target.closest('[data-interactive]:not([data-interactive=""])') : null;
       if (!target || !card.contains(target)) {
         if (tooltip) tooltip.classList.remove("pp-visible");
         card.classList.remove("pp-focusing");
@@ -488,12 +488,55 @@ const VIEWER_JS = `
         moveTooltip(evt.clientX, evt.clientY);
       }
 
+      var splitTokens = function (raw) {
+        if (!raw) return [];
+        return raw.split(/[\\s,]+/).filter(function (t) { return t.length > 0; });
+      };
+
       var sIdx = target.getAttribute("data-series-idx");
-      if (sIdx !== null && sIdx !== "") {
+      var grp = target.getAttribute("data-group");
+      var nodeId = target.getAttribute("data-node");
+      var nodeList = splitTokens(target.getAttribute("data-nodes"));
+
+      var hasKey =
+        (sIdx !== null && sIdx !== "") ||
+        (grp !== null && grp !== "") ||
+        (nodeId !== null && nodeId !== "") ||
+        nodeList.length > 0;
+
+      if (hasKey) {
         card.classList.add("pp-focusing");
-        var marks = card.querySelectorAll('[data-interactive="true"]');
+        var marks = card.querySelectorAll('[data-interactive]:not([data-interactive=""])');
         marks.forEach(function (m) {
-          if (m.getAttribute("data-series-idx") === sIdx) {
+          var active = m === target;
+          if (!active && sIdx !== null && sIdx !== "") {
+            active = m.getAttribute("data-series-idx") === sIdx;
+          }
+          if (!active && (nodeId || nodeList.length > 0)) {
+            var mNode = m.getAttribute("data-node");
+            var mNodes = splitTokens(m.getAttribute("data-nodes"));
+            if (nodeId) {
+              if (mNode === nodeId || mNodes.indexOf(nodeId) !== -1) {
+                active = true;
+              }
+            }
+            if (!active && nodeList.length > 0) {
+              if (mNode && nodeList.indexOf(mNode) !== -1) {
+                active = true;
+              } else {
+                for (var ni = 0; ni < nodeList.length; ni++) {
+                  if (mNodes.indexOf(nodeList[ni]) !== -1) {
+                    active = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          if (!active && grp !== null && grp !== "") {
+            active = m.getAttribute("data-group") === grp;
+          }
+          if (active) {
             m.classList.remove("pp-dim");
           } else {
             m.classList.add("pp-dim");

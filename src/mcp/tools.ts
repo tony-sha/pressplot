@@ -292,10 +292,14 @@ function buildRenderResponse(
     };
     if (includeMarkup) {
       payload.content = result.content;
-      if (written.bytes > INLINE_SIZE_WARNING_BYTES) {
+      const serialized = jsonText(payload);
+      const serializedBytes = Buffer.byteLength(serialized.content[0]!.text, "utf8");
+      if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
         payload.sizeWarning =
-          `Inlined markup is ${written.bytes} bytes (> 18 KiB). Omit includeMarkup to avoid MCP host truncation (e.g. Pi 20 KiB limit).`;
+          `Serialized MCP response is ${serializedBytes} bytes (> 18 KiB; markup ${written.bytes} bytes). Omit includeMarkup to avoid MCP host truncation (e.g. Pi 20 KiB limit).`;
+        return jsonText(payload);
       }
+      return serialized;
     }
     return jsonText(payload);
   }
@@ -314,12 +318,15 @@ function buildRenderResponse(
     content: result.content,
   };
 
-  if (inlineBytes > INLINE_SIZE_WARNING_BYTES) {
+  const serialized = jsonText(payload);
+  const serializedBytes = Buffer.byteLength(serialized.content[0]!.text, "utf8");
+  if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
     payload.sizeWarning =
-      `Inline ${result.format} output is ${inlineBytes} bytes (> 18 KiB) and may be truncated by hosts such as Pi (20 KiB limit). Restart with --output-dir <dir> and pass outputPath, or request format: "svg".`;
+      `Inline ${result.format} response is ${serializedBytes} bytes (> 18 KiB; markup ${inlineBytes} bytes) and may be truncated by hosts such as Pi (20 KiB limit). Restart with --output-dir <dir> and pass outputPath, or request format: "svg".`;
+    return jsonText(payload);
   }
 
-  return jsonText(payload);
+  return serialized;
 }
 
 function parseRenderOptions(args: Record<string, unknown>) {

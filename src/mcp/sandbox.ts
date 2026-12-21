@@ -329,6 +329,13 @@ function validateRawPath(rawPath: string): string[] {
       { field: "outputPath" },
     );
   }
+  if (/^[a-zA-Z]:/.test(rawPath)) {
+    throw new PressPlotError(
+      "SANDBOX_VIOLATION",
+      `Windows drive-prefixed paths are forbidden in outputPath: "${rawPath}"`,
+      { field: "outputPath" },
+    );
+  }
   if (path.win32.isAbsolute(rawPath) || path.isAbsolute(rawPath)) {
     throw new PressPlotError(
       "SANDBOX_VIOLATION",

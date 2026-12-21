@@ -64,6 +64,15 @@ function sumTree(node: TreeNode): number {
   return total;
 }
 
+function countLeaves(node: TreeNode): number {
+  if (node.children.size === 0) return 1;
+  let total = 0;
+  for (const child of node.children.values()) {
+    total += countLeaves(child);
+  }
+  return total;
+}
+
 function sortedChildren(node: TreeNode): TreeNode[] {
   return [...node.children.values()].sort((a, b) => {
     if (b.value !== a.value) return b.value - a.value;
@@ -91,7 +100,6 @@ export function renderSunburst(
   // Build strict Map-backed prefix tree with prototype-pollution guard
   const root: TreeNode = { name: "root", value: 0, children: new Map<string, TreeNode>() };
   let maxDepth = 0;
-  let leafCount = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -163,8 +171,9 @@ export function renderSunburst(
       cur = getOrCreateChild(cur, segments[k]!);
     }
     cur.value += value!;
-    leafCount++;
   }
+
+  const leafCount = root.children.size === 0 ? 0 : countLeaves(root);
 
   if (leafCount < 1 || leafCount > 120) {
     throw new PressPlotError(

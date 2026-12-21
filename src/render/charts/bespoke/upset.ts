@@ -51,6 +51,18 @@ export function renderUpset(
         { field: "sets" },
       );
     }
+    const seenSets = new Set<string>();
+    for (let s = 0; s < spec.sets.length; s++) {
+      const name = spec.sets[s]!;
+      if (seenSets.has(name)) {
+        throw new PressPlotError(
+          "VALIDATION_ERROR",
+          `upset sets must be unique; duplicate set "${name}".`,
+          { field: "sets" },
+        );
+      }
+      seenSets.add(name);
+    }
     setNames = [...spec.sets];
     for (let s = 0; s < setNames.length; s++) {
       setTotals.set(setNames[s]!, 0);
