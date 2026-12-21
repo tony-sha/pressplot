@@ -4,6 +4,34 @@ export interface NiceScaleOptions {
   tickCount?: number;
   includeZero?: boolean;
   padFactor?: number;
+  hasExplicitMin?: boolean;
+  hasExplicitMax?: boolean;
+  clampBounds?: { min?: number; max?: number };
+}
+
+/**
+ * Returns percentage clamp bounds (`[0, 100]` or `[0, 1]` for fractional-point series)
+ * without mutating raw values. Returns `undefined` for non-percent axes, negative data,
+ * values above 100, or explicit out-of-range bounds.
+ */
+export function resolvePercentClampBounds(
+  axis: { format?: string; suffix?: string; min?: number; max?: number } | undefined,
+  dataMin: number,
+  dataMax: number,
+): { min?: number; max?: number } | undefined {
+  if (!axis) return undefined;
+  const isPercent = axis.format === "percent" || axis.suffix?.trim() === "%";
+  if (!isPercent) return undefined;
+  const hasExpMin = axis.min !== undefined && Number.isFinite(axis.min);
+  const hasExpMax = axis.max !== undefined && Number.isFinite(axis.max);
+  if (hasExpMin && axis.min! < 0) return undefined;
+  if (hasExpMax && axis.max! > 100) return undefined;
+  if (!Number.isFinite(dataMin) || !Number.isFinite(dataMax)) return undefined;
+  if (dataMin < 0 || dataMax > 100) return undefined;
+  return {
+    min: 0,
+    max: dataMax <= 1 && !hasExpMax ? 1 : 100,
+  };
 }
 
 export interface NiceScale {
@@ -95,6 +123,10 @@ export function computeNiceScale(
 ): NiceScale {
   const targetTicks = Math.max(2, Math.min(20, Math.round(opts?.tickCount ?? 5)));
   const includeZero = opts?.includeZero ?? false;
+  const hasExpMin = Boolean(opts?.hasExplicitMin);
+  const hasExpMax = Boolean(opts?.hasExplicitMax);
+  const clampMin = opts?.clampBounds?.min;
+  const clampMax = opts?.clampBounds?.max;
 
   let min = Number.isFinite(rawMin) ? rawMin : 0;
   let max = Number.isFinite(rawMax) ? rawMax : 1;
@@ -105,42 +137,78 @@ export function computeNiceScale(
     max = tmp;
   }
 
-  if (includeZero) {
-    if (min > 0) min = 0;
-    if (max < 0) max = 0;
+  if (!hasExpMin && includeZero && min > 0) {
+    min = 0;
+  }
+  if (!hasExpMax && includeZero && max < 0) {
+    max = 0;
   }
 
-  // Constant-domain safe expansion
+  // Constant-domain safe expansion (never overrides explicit side when min < max)
   if (min === max) {
     const v = min;
     if (v === 0) {
-      min = 0;
-      max = 1;
+      if (hasExpMin && !hasExpMax) {
+        max = 1;
+      } else if (!hasExpMin && hasExpMax) {
+        min = -1;
+      } else {
+        min = 0;
+        max = 1;
+      }
     } else if (v > 0) {
-      min = includeZero ? 0 : v * 0.9;
-      max = includeZero ? niceCeil(v * 1.2) : v * 1.1;
+      if (!hasExpMin) min = includeZero ? 0 : v * 0.9;
+      if (!hasExpMax) max = includeZero ? niceCeil(v * 1.2) : v * 1.1;
     } else {
-      min = includeZero ? niceFloor(v * 1.2) : v * 1.1;
-      max = includeZero ? 0 : v * 0.9;
+      if (!hasExpMin) min = includeZero ? niceFloor(v * 1.2) : v * 1.1;
+      if (!hasExpMax) max = includeZero ? 0 : v * 0.9;
+    }
+    if (min === max) {
+      if (!hasExpMax) max = min + 1;
+      else min = max - 1;
     }
   } else if (opts?.padFactor && opts.padFactor > 0) {
     const pad = (max - min) * opts.padFactor;
-    if (!(includeZero && min === 0)) min -= pad;
-    if (!(includeZero && max === 0)) max += pad;
+    if (!hasExpMin && !(includeZero && min === 0)) min -= pad;
+    if (!hasExpMax && !(includeZero && max === 0)) max += pad;
+  }
+
+  if (!hasExpMin && clampMin !== undefined && Number.isFinite(clampMin) && min < clampMin) {
+    min = clampMin;
+  }
+  if (!hasExpMax && clampMax !== undefined && Number.isFinite(clampMax) && max > clampMax) {
+    max = clampMax;
+  }
+
+  if (min >= max) {
+    if (!hasExpMax) max = min + 1;
+    else min = max - 1;
   }
 
   const rawRange = niceNum(max - min, false);
   const step = niceNum(rawRange / (targetTicks - 1), true);
 
-  let niceMin = Math.floor(min / step) * step;
-  let niceMax = Math.ceil(max / step) * step;
-
-  // Clean tiny floating-point noise on bounds
   const dec = step < 1 ? Math.min(10, Math.ceil(-Math.log10(step)) + 2) : 0;
-  niceMin = normalizeZero(Number(niceMin.toFixed(dec)));
-  niceMax = normalizeZero(Number(niceMax.toFixed(dec)));
+  const pinMin = hasExpMin;
+  const pinMax = hasExpMax;
 
-  // Guard against degenerate equal bounds after rounding
+  let niceMin = pinMin ? normalizeZero(min) : Math.floor(min / step) * step;
+  let niceMax = pinMax ? normalizeZero(max) : Math.ceil(max / step) * step;
+
+  if (!pinMin) {
+    niceMin = normalizeZero(Number(niceMin.toFixed(dec)));
+    if (clampMin !== undefined && Number.isFinite(clampMin) && niceMin < clampMin) {
+      niceMin = normalizeZero(clampMin);
+    }
+  }
+  if (!pinMax) {
+    niceMax = normalizeZero(Number(niceMax.toFixed(dec)));
+    if (clampMax !== undefined && Number.isFinite(clampMax) && niceMax > clampMax) {
+      niceMax = normalizeZero(clampMax);
+    }
+  }
+
+  // Guard against degenerate equal bounds after rounding/clamping
   if (niceMin === niceMax) {
     niceMax = normalizeZero(niceMin + step);
   }
@@ -148,9 +216,14 @@ export function computeNiceScale(
   const ticks: number[] = [];
   const maxIter = 50;
   const eps = step * 1e-6;
+  const firstTick =
+    pinMin || (clampMin !== undefined && niceMin > Math.floor(niceMin / step) * step + eps)
+      ? Math.ceil((niceMin - eps) / step) * step
+      : niceMin;
   for (let i = 0; i < maxIter; i++) {
-    const val = normalizeZero(Number((niceMin + i * step).toFixed(dec)));
+    const val = normalizeZero(Number((firstTick + i * step).toFixed(dec)));
     if (val > niceMax + eps) break;
+    if (val < niceMin - eps) continue;
     ticks.push(val);
   }
 

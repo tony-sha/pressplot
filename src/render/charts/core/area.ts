@@ -4,7 +4,7 @@ import {
   type LintFinding,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale, linearScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, linearScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatValue,
@@ -342,19 +342,33 @@ export function renderArea(
     });
   }
 
+  const rawDataMinY = minY;
+  const rawDataMaxY = maxY;
   const includeZero =
     stackMode === "percent" ? true : yStartField ? false : (spec.yAxis?.includeZero ?? true);
+  let hasExpMinY = false;
+  let hasExpMaxY = false;
+  let clampBounds: { min?: number; max?: number } | undefined;
   if (stackMode === "percent") {
     minY = 0;
     maxY = 100;
+    hasExpMinY = true;
+    hasExpMaxY = true;
+    clampBounds = { min: 0, max: 100 };
   } else {
-    if (spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min)) minY = spec.yAxis.min;
-    if (spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max)) maxY = spec.yAxis.max;
+    hasExpMinY = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+    hasExpMaxY = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
+    if (hasExpMinY) minY = spec.yAxis!.min!;
+    if (hasExpMaxY) maxY = spec.yAxis!.max!;
+    clampBounds = resolvePercentClampBounds(spec.yAxis, rawDataMinY, rawDataMaxY);
   }
 
   const yScale = computeNiceScale(minY, maxY, {
     includeZero,
     tickCount: spec.yAxis?.tickCount ?? 5,
+    hasExplicitMin: hasExpMinY,
+    hasExplicitMax: hasExpMaxY,
+    clampBounds,
   });
 
   const [paddedMinX, paddedMaxX] = padContinuousDomain(minX, maxX, xMode === "time");
@@ -376,6 +390,7 @@ export function renderArea(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -583,9 +598,9 @@ export function renderArea(
   const annRes = renderAnnotations(spec.annotations, {
     plotBox,
     viewBounds: {
-      x: frame.boxes.outerPad,
+      x: plotBox.x,
       y: plotBox.y,
-      width: frame.boxes.width - frame.boxes.outerPad * 2,
+      width: plotBox.width,
       height: plotBox.height,
     },
     theme,

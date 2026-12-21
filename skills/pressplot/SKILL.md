@@ -1,104 +1,92 @@
 ---
 name: pressplot
-description: Create publication-grade SVG charts and bespoke infographics (17 chart types × 9 art-directed design systems) using the zero-dependency PressPlot CLI, MCP server, or Pi extension. Use when asked to visualize data, turn CSV/JSON into README/report charts, or critique chart quality.
+description: Create publication-grade SVG charts and bespoke infographics (17 chart types × 9 art-directed design systems) using the zero-dependency PressPlot CLI, MCP server, Claude Code plugin, or Pi extension. Use when asked to visualize data, turn CSV/JSON into README/report charts, or critique chart quality.
 ---
 
 # PressPlot — Publication-Grade Chart & Bespoke Infographic Skill
 
 PressPlot renders deterministic, zero-dependency SVG and interactive HTML visuals across **17 chart types (8 core + 9 bespoke infographics)** and **9 art-directed design systems** (6 light editorial/print + 3 dark engineering/scientific) plus `auto` adaptive mode.
 
-## 1. Choose the Right Chart Type (17 Types)
+For copy-paste minimal valid JSON recipes for **all 17 chart types** and bilingual/scale/annotation pitfalls, load [`references/chart-recipes.md`](references/chart-recipes.md).
 
-### 8 Core Workhorse Charts
-| Type | Best For | Key Encodings |
-|---|---|---|
-| `bar` | Categorical comparison or parts of a whole (`stack: "stacked" \| "percent"`) | `x`, `y`, optional `series`, `orientation`, `sort: "desc"` |
-| `line` | Time series & trends (supports confidence bands via `yLow`/`yHigh`) | `x`, `y`, optional `series`, `highlight`, `directLabels` |
-| `area` | Cumulative volume or composition over time (or band via `yStart`) | `x`, `y`, optional `series`, `stack` |
-| `scatter` | Correlation & distributions (supports `sqrt` bubble `size` + OLS `showTrendline`) | `x` (number/time), `y`, optional `size`, `series`, `label` |
-| `dumbbell` | Before-vs-after or target-vs-actual gap comparison | `x`, `yStart`, `y`, `dumbbellSortBy` |
-| `waterfall` | Bridge decomposition (`start` → `delta` → `subtotal` → `total`) | `x`, `y`, optional `stepType`, `showTotal` |
-| `slope` | Rank/value shift between **exactly 2 periods** | `x` (2 values), `y`, `series`, `showDelta` |
-| `sparkgrid` | Small multiples when `> 5` series would turn into spaghetti | `x`, `y`, `series`, `panelChartType`, `sharedScale` |
+## 1. Quick Install
 
-### 9 Bespoke Infographics (Use Instead of Hand-Coding SVG!)
-| Type | Best For | Required Flat Tabular Encodings |
-|---|---|---|
-| `focal-bubble` | Center-weighted hero cluster + peer satellites | `x`, `y` (or `valueField`), optional `series`, `focalId`, `sidebarMetrics` |
-| `radial-matrix` | Periodic/cyclical activity across sectors × rings | `sectorField` (or `x`), `ringField` (or `series`), `y`, optional `highlightSectors` |
-| `sankey` | Directed multi-stage flow conservation (acyclic) | `sourceField`, `targetField`, `valueField` (or `y`), optional `stageOrder` / `stageField` |
-| `sunburst` | Hierarchical part-to-whole (up to depth 4) | (`pathField` slash-delimited OR `levels: [...]`) + `y` (or `valueField`) |
-| `chord` | Bilateral flows between 2–14 entities | `sourceField`, `targetField`, `valueField` (or `y`) |
-| `ridgeline` | Comparing continuous distributions across 2–16 groups | `series`, `x` (raw values, or pre-binned `x` + `y`), optional `bandwidth`, `ridgeOverlap` |
-| `bump` | Rank trajectories across `>= 2` periods | `x`, `series`, `y`, `rankOrder: "desc" \| "asc"` (or `valuesAreRanks: true`) |
-| `marimekko` | 2D area-proportional mosaic (share × composition) | `x`, `series`, `y` |
-| `upset` | Multi-set intersections (replaces messy Venn diagrams) | `sets: [...]` (2–10 boolean/0-1 columns) OR `x` (`"A&B"`) + `y` |
+- **Claude Code Plugin (Skill + MCP):**
+  ```text
+  /plugin marketplace add tony-sha/pressplot
+  /plugin install pressplot@pressplot
+  ```
+- **Universal Agent Skill (Claude Code / Cursor / Codex):**
+  ```bash
+  npx skills add tony-sha/pressplot
+  ```
+- **CLI (zero install):** `npx pressplot render spec.json -o chart.svg --theme editorial --strict`
+- **Pi Coding Agent:** `pi install npm:pressplot`
 
-## 2. Select an Art-Directed Theme (9 Systems + `auto`)
+## 2. Chart Selection Decision Tree (17 Types)
 
-Pick a theme whose **visual grammar** matches the audience—never default blindly:
+Start with the analytical question:
 
-- **Light Editorial & Print (6)**
-  - `editorial` — Newsroom ivory paper, crimson tab, serif hierarchy (default general reports)
-  - `kyoto` — Japanese washi print, indigo × vermilion × matcha, hanko seal
-  - `monocle` — Luxury monograph champagne paper, fine warm-gold rules, high-contrast serif
-  - `risograph` — Swiss grid + multiply spot-ink overprint, bold black header rule
-  - `architect` — Drafting paper + **5 hatch/dot SVG `<pattern>` fills**, monochrome + vermilion (100% colorblind-safe)
-  - `botanical` — Scientific copperplate double border, `PLATE` header, muted mineral palette
-- **Dark Engineering & Scientific (3)**
-  - `blueprint` — Prussian blue cyanotype grid + engineering `DWG` title block + amber spotlight
-  - `instrument` — Deep-space precision dark, dot matrix, corner registration brackets, soft glow
-  - `phosphor` — Aerospace CRT telemetry, subtle scanlines, monospace phosphor amber/green
-- **Adaptive Web**: `auto` emits static hex XML attributes (universal compatibility) plus scoped `@media (prefers-color-scheme: dark)` CSS overrides.
+1. **Comparing categories or parts of a whole**
+   - Simple magnitudes or grouped/stacked bars → `bar` (`orientation: "horizontal"` for >6 items or long labels; put value axis label on `yAxis.label`)
+   - 2D area-proportional category share × composition → `marimekko` (use `otherThreshold: 0.05` for skewed power-law tails; narrow columns auto-stagger below the bars)
+   - Hierarchical tree shares (depth 1–4) → `sunburst` (`pathField` or `levels`)
+   - Multi-set intersections (replaces Venn diagrams) → `upset` (`sets: [...]` or combo `x`+`y`)
+2. **Tracking change over time or periods**
+   - Continuous trend (optional confidence band via `yLow`/`yHigh`) → `line` (`directLabels: true` avoids legend bounce)
+   - Cumulative total / share stack / range band (`yStart`) → `area`
+   - **Exactly 2 periods** before vs after → `slope`
+   - Rank movement across ≥2 periods → `bump` (`rankOrder: "asc"` for latency/lower-is-better, or `valuesAreRanks: true`)
+   - **>5 series** that would turn into spaghetti → `sparkgrid` (small multiples)
+3. **Comparing gaps, bridges, or distributions**
+   - Before-vs-after or target-vs-actual gap per item → `dumbbell` (`yStart`, `y`, `dumbbellSortBy`)
+   - Bridge decomposition (`start` → `delta` → `subtotal` → `total`) → `waterfall`
+   - Continuous distributions across 2–16 groups → `ridgeline` (raw `x` or pre-binned `x`+`y`)
+4. **Correlation, structure, and flow**
+   - Two numeric/time variables (+ optional `sqrt` bubble `size`, OLS `showTrendline`) → `scatter`
+   - Hero item + peer satellites → `focal-bubble`
+   - Periodic/cyclical activity across sectors × rings → `radial-matrix`
+   - Acyclic multi-stage flow conservation → `sankey`
+   - Bilateral entity-to-entity flows (2–14 nodes) → `chord`
 
-## 3. Write Insight-Led Headlines (Never `"X vs Y"`)
+See [`references/chart-recipes.md`](references/chart-recipes.md) for exact required fields and minimal valid JSON specs.
 
-The headline carries the takeaway, **not** the column names:
-- Bad: `"Latency vs Release"`, `"Revenue Chart"`, `"Data"`
-- Good: `"Tail latency fell 62% after connection pooling"`, `"Self-serve drove 71% of net new ARR in 2026"`
+## 3. Select an Art-Directed Theme (9 Systems + `auto`)
 
-Always accompany the title with:
-- **Units** in `subtitle` or `yAxis.format` (e.g., `ms`, `percent`, `currency-usd`, `compact`).
-- **Source** in `source` (e.g., `"Source: internal benchmark suite, n=500 runs"`).
-- **Spotlight** (`highlight`) when plotting `> 3` series so readers see the story immediately.
+- **Light (6):** `editorial` (newsroom ivory/crimson), `kyoto` (washi/hanko seal/Mincho), `monocle` (champagne/gold hairline), `risograph` (Swiss grid/multiply inks), `architect` (drafting paper + 5 hatch `<pattern>` fills, colorblind-safe), `botanical` (copperplate double border/mineral tones).
+- **Dark (3):** `blueprint` (Prussian cyanotype grid + `DWG` block), `instrument` (deep-space telemetry + dot matrix + soft glow), `phosphor` (CRT scanlines + monospace amber/green).
+- **Adaptive Web:** `auto` emits static light hex attributes plus scoped `@media (prefers-color-scheme: dark)` overrides.
 
-## 4. Workflows (CLI, MCP, Pi)
+## 4. Typography, Scale & Annotation Rules
 
-### Render & Self-Check via CLI
+- **Insight-led headline:** state the takeaway, not `"X vs Y"`. Pair with units (`subtitle` or `yAxis.format`), `source`, and `highlight` when plotting >3 series.
+- **Kicker casing (`kickerTransform`):** default `"auto"` uppercases only pure-ASCII editorial kickers; CJK/fullwidth text and technical tokens (`p99`, `24ms`, `metric_group=14`, `v0.1`) keep their original casing. Set `"none"` or `"uppercase"` to override.
+- **Percentage contract:** `format: "percent"` treats numbers strictly as **`0..100` percentage points** (never auto-multiplies `0..1`). Bounds clamp cleanly to `[0, 100]` (or `[0, 1]` when all values are `<= 1`) unless negative/explicit out-of-range values exist.
+- **Explicit axis bounds:** `yAxis.min` / `yAxis.max` pin the exact bound without padding expansion; `bar` still emits `truncated-bar-baseline` if zero is excluded.
+- **Annotations:** callouts stay strictly inside `plotBox` and automatically avoid direct endpoint labels (`line`) and point labels (`scatter`).
+- **Skewed `marimekko`:** set `otherThreshold` (e.g. `0.05`) inside `(0, 0.5)` and optional `otherLabel` to merge ≥2 non-highlighted tail columns into a trailing column with an automatic SVG footer note.
+
+## 5. Workflows (CLI & MCP)
+
 ```bash
-# Render spec to SVG and fail (exit 2) on any anti-slop linter error
+# Render spec to SVG (fail exit 2 on Anti-Slop linter error)
 npx pressplot render spec.json -o chart.svg --theme editorial --strict
 
-# Render raw CSV directly with automatic chart recommendation
-npx pressplot from-csv data.csv --type auto --title "Sign-ups doubled after onboarding cut" --source "Product analytics" -o chart.svg
+# Render raw CSV with auto chart selection
+npx pressplot from-csv data.csv --type auto --title "Latency fell 61% after pooling" --source "Synthetic benchmark" -o chart.svg
 
-# Critique an existing spec before publishing
+# Lint spec as JSON
 npx pressplot lint spec.json --json
-```
 
-### Generate GitHub Light/Dark `<picture>` Pairs
-GitHub README dark mode respects `<picture>` sources across both OS and GitHub appearance settings:
-```bash
+# Generate paired light/dark SVGs for GitHub README <picture>
 npx pressplot gallery --out docs/assets --pairs
 ```
-Copy the printed `<picture>` snippet directly into Markdown:
-```html
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/example-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/example-light.svg">
-  <img alt="Insight-led chart title" src="docs/assets/example-light.svg">
-</picture>
-```
 
-### MCP Server Usage
-- Start with `--output-dir <dir>` to allow sandboxed `.svg`/`.html` writes via `outputPath` (default `overwrite: false`, fail-closed without `--output-dir`).
-- When writing `outputPath`, omit `includeMarkup` so responses stay compact metadata JSON under the 20 KiB host limit (e.g., Pi `limitMcpContent`).
-- Use `pressplot_recommend` → `pressplot_critique` → `pressplot_render` to go from raw rows to zero-error publication charts.
+**MCP notes:** Start with `--output-dir <dir>` to enable sandboxed `.svg`/`.html` writes (`overwrite: false` default; fail-closed without `--output-dir`). Omit `includeMarkup` when writing `outputPath` so JSON responses stay well below the 20 KiB inline limit.
 
-## 5. Pre-Delivery Quality Checklist
+## 6. Pre-Delivery Quality Checklist
 1. `pressplot lint` returns `score >= 85` and `errorCount === 0` (`--strict` exits `0`).
-2. Bar charts start at zero (`truncated-bar-baseline` cleared).
-3. `slope` charts have exactly 2 periods (`slope-period-mismatch` cleared).
-4. `sankey` flows are acyclic (no `SANKEY_CYCLE`).
-5. Title states the insight, subtitle/axis states units, and `source` credits data origin.
-6. For GitHub READMEs, embed paired `-light.svg` / `-dark.svg` via `<picture>`.
+2. `bar` charts start at zero unless intentionally zoomed with explanation.
+3. `slope` has exactly 2 periods; `sankey` flows are acyclic.
+4. Title states the insight; subtitle or axis states units; `source` credits origin.
+5. GitHub READMEs embed paired `-light.svg` / `-dark.svg` via `<picture>`.

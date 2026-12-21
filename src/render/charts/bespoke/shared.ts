@@ -325,6 +325,7 @@ export function buildFrame(
     legendItems?: readonly string[];
     legendMode?: "auto" | "top" | "none";
     minPlotHeight?: number;
+    note?: string;
   },
 ): {
   frame: ThemeFrameResult;
@@ -353,10 +354,11 @@ export function buildFrame(
     adaptiveDark,
     darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title,
     subtitle,
     source,
-    note: spec.note,
+    note: opts.note ?? spec.note,
     caption: spec.caption,
     plate: spec.plate ?? opts.defaultPlate,
     sidebarWidth: opts.sidebarWidth,

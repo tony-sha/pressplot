@@ -5,7 +5,7 @@ import {
   type RenderTelemetry,
   type WaterfallStepType,
 } from "../../../types/index.js";
-import { computeNiceScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatValue,
@@ -211,17 +211,31 @@ export function renderWaterfall(
     if (s.end > maxV) maxV = s.end;
   }
 
-  if (spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min)) {
-    minV = Math.min(minV, spec.yAxis.min);
+  const rawDataMinV = minV;
+  const rawDataMaxV = maxV;
+  const hasExpMinV = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxV = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
+  if (hasExpMinV) {
+    minV = spec.yAxis!.min!;
   }
-  if (spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max)) {
-    maxV = Math.max(maxV, spec.yAxis.max);
+  if (hasExpMaxV) {
+    maxV = spec.yAxis!.max!;
+  }
+  if (hasExpMinV && hasExpMaxV && minV >= maxV) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `yAxis.min (${minV}) must be strictly less than yAxis.max (${maxV}).`,
+      { field: "yAxis" },
+    );
   }
 
   const yScale = computeNiceScale(minV, maxV, {
     includeZero: true,
     tickCount: spec.yAxis?.tickCount ?? 5,
     padFactor: 0.08,
+    hasExplicitMin: hasExpMinV,
+    hasExplicitMax: hasExpMaxV,
+    clampBounds: resolvePercentClampBounds(spec.yAxis, rawDataMinV, rawDataMaxV),
   });
 
   const formatV = (v: number): string => formatAxisNumber(v, spec.yAxis);
@@ -234,6 +248,7 @@ export function renderWaterfall(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,

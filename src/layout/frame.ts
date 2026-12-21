@@ -1,5 +1,5 @@
 import type { FrameBoxes, Rect, ThemeTokens } from "../types/index.js";
-import { measureText, wrapText } from "../utils/text-metrics.js";
+import { isCjkOrFullwidth, measureText, wrapText } from "../utils/text-metrics.js";
 import { labels1DFit } from "./collision-1d.js";
 
 export interface ComputeFrameInput {
@@ -7,11 +7,13 @@ export interface ComputeFrameInput {
   height?: number;
   theme: ThemeTokens;
   kicker?: string;
+  kickerTransform?: "auto" | "uppercase" | "none";
   title: string;
   subtitle?: string;
   source?: string;
   note?: string;
   caption?: string;
+  plate?: string;
   legendItems?: readonly string[];
   legendMode?: "auto" | "top" | "none";
   directLabels?: boolean;
@@ -73,6 +75,87 @@ function packLegendRows(
   return rows;
 }
 
+function hasCjkOrFullwidthChar(text: string): boolean {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined && isCjkOrFullwidth(cp)) return true;
+  }
+  return false;
+}
+
+const KICKER_TECH_TOKEN_RE =
+  /[_=]|\b\d+(?:ms|ns|us|s|kb|mb|gb|tb|x)\b|\bp\d+\b|\bv\d+\.\d+\b/i;
+
+function transformKickerText(
+  kicker: string,
+  mode: "auto" | "uppercase" | "none" | undefined,
+): string {
+  const effective = mode ?? "auto";
+  if (effective === "none") return kicker;
+  if (effective === "uppercase") return kicker.toUpperCase();
+  if (!/[a-zA-Z]/.test(kicker)) return kicker;
+  if (hasCjkOrFullwidthChar(kicker)) return kicker;
+  if (KICKER_TECH_TOKEN_RE.test(kicker)) return kicker;
+  return kicker.toUpperCase();
+}
+
+function topRightBadgeReserve(
+  theme: ThemeTokens,
+  plateText: string,
+  topRuleY: number,
+  outerPad: number,
+  headerStartY: number,
+  bandTop: number,
+  bandBottom: number,
+): number {
+  const overlaps = (y0: number, y1: number) => bandTop < y1 && bandBottom > y0;
+  switch (theme.styleKind) {
+    case "editorial":
+    case "monograph":
+    case "instrument":
+    case "blueprint":
+      return 0;
+    case "woodblock":
+      return overlaps(topRuleY + 12, topRuleY + 34) ? 48 : 0;
+    case "risograph":
+      return overlaps(topRuleY + 12, topRuleY + 32)
+        ? Math.ceil(Math.max(66, plateText.length * 7.5 + 16) + 14)
+        : 0;
+    case "copperplate":
+      return overlaps(topRuleY + 7, topRuleY + 21)
+        ? Math.ceil(
+            measureText(plateText.toUpperCase(), 10.5, { fontKind: "serif" }) + 14,
+          )
+        : 0;
+    case "drafting":
+      return headerStartY < 42 && overlaps(12, 42)
+        ? Math.ceil(Math.max(0, 148 + 12 - outerPad + 14))
+        : 0;
+    case "phosphor":
+      return overlaps(topRuleY + 6, topRuleY + 19)
+        ? Math.ceil(
+            measureText(`${plateText.toUpperCase()} // NOMINAL`, 9.5, {
+              fontKind: "mono",
+            }) + 14,
+          )
+        : 0;
+  }
+}
+
+function rightBorderClearance(theme: ThemeTokens): number {
+  switch (theme.styleKind) {
+    case "drafting":
+      return 18;
+    case "copperplate":
+    case "blueprint":
+    case "instrument":
+    case "phosphor":
+      return 20;
+    default:
+      return 12;
+  }
+}
+
 /**
  * Bounded 2-pass editorial frame computation (`maxPasses = 2`, zero circular dependency).
  *
@@ -89,15 +172,41 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
   const minPlotHeight = input.minPlotHeight ?? 180;
   const minGap = input.minGap ?? 4;
 
+  const topRuleHeight =
+    theme.styleKind === "risograph"
+      ? 4
+      : theme.styleKind === "woodblock" || theme.styleKind === "copperplate"
+        ? 4
+        : theme.styleKind === "monograph"
+          ? 1
+          : 3;
+  const topRuleY = outerPad;
+  const headerStartY = topRuleY + topRuleHeight + 12;
+  const plateText = input.plate ?? `${theme.defaultPlatePrefix ?? "FIG"} 01`;
+
   // Header typography wrapping
   const kickerSize = 10.5;
   const titleSize = width >= 640 ? 22 : 19;
+  const titleLineHeight = Math.round(titleSize * 1.32);
   const subtitleSize = 13;
   const footerSize = 10.5;
   const legendFontSize = 11;
 
-  const kickerLines = input.kicker
-    ? wrapText(input.kicker.toUpperCase(), contentWidth - 110, kickerSize, {
+  const kickerReserve = topRightBadgeReserve(
+    theme,
+    plateText,
+    topRuleY,
+    outerPad,
+    headerStartY,
+    headerStartY,
+    headerStartY + 14,
+  );
+  const kickerMaxW = Math.max(80, contentWidth - kickerReserve);
+  const kickerDisplay = input.kicker
+    ? transformKickerText(input.kicker, input.kickerTransform)
+    : "";
+  const kickerLines = kickerDisplay
+    ? wrapText(kickerDisplay, kickerMaxW, kickerSize, {
         fontKind: theme.bodyFontKind,
         fontWeight: 600,
         letterSpacing: 1.2,
@@ -105,18 +214,36 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
       }).lines
     : [];
 
-  const titleWrap = wrapText(input.title, contentWidth - (input.kicker ? 60 : 0), titleSize, {
+  const titleStartY = headerStartY + (kickerLines.length > 0 ? kickerLines.length * 14 + 4 : 0);
+  const titleReserve = topRightBadgeReserve(
+    theme,
+    plateText,
+    topRuleY,
+    outerPad,
+    headerStartY,
+    titleStartY,
+    titleStartY + titleLineHeight,
+  );
+  const titleMaxW = Math.max(100, contentWidth - titleReserve);
+  const borderClear = rightBorderClearance(theme);
+  const titleHardMaxW = titleReserve > 0 ? titleMaxW : Math.max(titleMaxW, width - outerPad - borderClear);
+  const titleWrap = wrapText(input.title, titleMaxW, titleSize, {
     fontKind: theme.displayFontKind,
     fontWeight: 700,
-    lineHeight: Math.round(titleSize * 1.24),
+    lineHeight: titleLineHeight,
     maxLines: 3,
+    balanceOrphan: true,
+    hardMaxWidth: titleHardMaxW,
   });
 
+  const subHardMaxW = Math.max(contentWidth, width - outerPad - borderClear);
   const subtitleWrap = input.subtitle
     ? wrapText(input.subtitle, contentWidth, subtitleSize, {
         fontKind: theme.bodyFontKind,
         lineHeight: Math.round(subtitleSize * 1.38),
         maxLines: 3,
+        balanceOrphan: true,
+        hardMaxWidth: subHardMaxW,
       })
     : { lines: [], width: 0, height: 0, lineHeight: 0, truncated: false };
 
@@ -133,15 +260,6 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
       })
     : { lines: [], width: 0, height: 0, lineHeight: 15, truncated: false };
 
-  const topRuleHeight =
-    theme.styleKind === "risograph"
-      ? 4
-      : theme.styleKind === "woodblock" || theme.styleKind === "copperplate"
-        ? 4
-        : theme.styleKind === "monograph"
-          ? 1
-          : 3;
-
   const buildBoxes = (
     legendMode: "top" | "inline" | "none",
     useRightGutter: boolean,
@@ -149,18 +267,17 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
   ): { boxes: FrameBoxes; legendRows: string[][] } => {
     const topRule: Rect = {
       x: outerPad,
-      y: outerPad,
+      y: topRuleY,
       width: contentWidth,
       height: topRuleHeight,
     };
 
-    let curY = topRule.y + topRule.height + 12;
-    const headerStartY = curY;
+    let curY = headerStartY;
 
     if (kickerLines.length > 0) {
       curY += kickerLines.length * 14 + 4;
     }
-    curY += Math.max(1, titleWrap.lines.length) * Math.round(titleSize * 1.32);
+    curY += Math.max(1, titleWrap.lines.length) * titleLineHeight;
     if (subtitleWrap.lines.length > 0) {
       curY += 6 + subtitleWrap.height;
     }

@@ -6,7 +6,7 @@ import {
   type Rect,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale, linearScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, linearScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   parseStrictNumber,
@@ -237,13 +237,18 @@ export function renderScatter(
       ? spec.xAxis.max
       : rawPadMaxX + (isTimeX ? 0 : xSpanInit * 0.04);
 
+  const hasExpMinY = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxY = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
   const yScale = computeNiceScale(
-    spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min) ? spec.yAxis.min : minY,
-    spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max) ? spec.yAxis.max : maxY,
+    hasExpMinY ? spec.yAxis!.min! : minY,
+    hasExpMaxY ? spec.yAxis!.max! : maxY,
     {
       includeZero: spec.yAxis?.includeZero ?? false,
       tickCount: spec.yAxis?.tickCount ?? 5,
       padFactor: 0.06,
+      hasExplicitMin: hasExpMinY,
+      hasExplicitMax: hasExpMaxY,
+      clampBounds: resolvePercentClampBounds(spec.yAxis, minY, maxY),
     },
   );
 
@@ -261,6 +266,7 @@ export function renderScatter(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -503,9 +509,9 @@ export function renderScatter(
   let droppedLabels = 0;
   const labelSvgParts: string[] = [];
   const viewBounds = {
-    x: frame.boxes.outerPad,
+    x: plotBox.x,
     y: plotBox.y,
-    width: frame.boxes.width - frame.boxes.outerPad * 2,
+    width: plotBox.width,
     height: plotBox.height,
   };
 
@@ -522,6 +528,7 @@ export function renderScatter(
     droppedLabels += solved.droppedCount;
     for (let i = 0; i < solved.placed.length; i++) {
       const lp = solved.placed[i]!;
+      reservedRects.push(lp.box);
       labelSvgParts.push(
         el(
           "text",
@@ -557,6 +564,7 @@ export function renderScatter(
     },
     resolveY: yMap,
     obstacles: obstaclePts,
+    reserved: reservedRects,
   });
   droppedLabels += annRes.droppedCount;
 

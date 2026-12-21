@@ -1,0 +1,34 @@
+{
+  "name": "pressplot",
+  "description": "Zero-dependency deterministic publication-grade SVG chart & bespoke infographic engine (17 chart types × 9 art-directed design systems) with Agent Skill and MCP server.",
+  "version": "0.1.1",
+  "license": "MIT",
+  "author": {
+    "name": "tony-sha",
+    "url": "https://github.com/tony-sha"
+  },
+  "homepage": "https://tony-sha.github.io/pressplot/",
+  "repository": "https://github.com/tony-sha/pressplot",
+  "keywords": [
+    "charts",
+    "data-visualization",
+    "infographics",
+    "svg",
+    "editorial",
+    "mcp",
+    "agent-skill"
+  ],
+  "skills": [
+    "./skills/pressplot"
+  ],
+  "mcpServers": {
+    "pressplot": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "pressplot",
+        "mcp"
+      ]
+    }
+  }
+}

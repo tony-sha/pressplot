@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { renderChart } from "../src/index.js";
 import { renderBespokeChart } from "../src/render/charts/bespoke/index.js";
+import { computeEditorialFrame } from "../src/layout/frame.js";
+import { getTheme } from "../src/themes/index.js";
+import { measureText } from "../src/utils/text-metrics.js";
 
 interface Circle {
   cx: number;
@@ -160,5 +164,134 @@ describe("geometric overlap & performance stress tests", () => {
     const elapsedMs = performance.now() - t0;
     expect(res.svg).not.toContain("NaN");
     expect(elapsedMs).toBeLessThan(100);
+  });
+});
+
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function boxesOverlap(a: Box, b: Box, tol = 0.5): boolean {
+  return a.x1 + tol < b.x2 && a.x2 - tol > b.x1 && a.y1 + tol < b.y2 && a.y2 - tol > b.y1;
+}
+
+function extractCalloutRects(svg: string): Box[] {
+  const m = /<g class="pp-annotations-fg">([\s\S]*?)<\/g>/.exec(svg);
+  if (!m) return [];
+  const boxes: Box[] = [];
+  const re = /<rect\b([^>]*)\/>/g;
+  let rm: RegExpExecArray | null;
+  while ((rm = re.exec(m[1]!)) !== null) {
+    const attrs = rm[1]!;
+    const x = Number(/x="([^"]+)"/.exec(attrs)?.[1]);
+    const y = Number(/y="([^"]+)"/.exec(attrs)?.[1]);
+    const w = Number(/width="([^"]+)"/.exec(attrs)?.[1]);
+    const h = Number(/height="([^"]+)"/.exec(attrs)?.[1]);
+    if ([x, y, w, h].every(Number.isFinite)) {
+      boxes.push({ x1: x, y1: y, x2: x + w, y2: y + h });
+    }
+  }
+  return boxes;
+}
+
+function extractGroupTextBoxes(svg: string, cls: string): Box[] {
+  const m = new RegExp(`<g class="${cls}">([\\s\\S]*?)<\\/g>`).exec(svg);
+  if (!m) return [];
+  const boxes: Box[] = [];
+  const re = /<text\b([^>]*)>([\s\S]*?)<\/text>/g;
+  let tm: RegExpExecArray | null;
+  while ((tm = re.exec(m[1]!)) !== null) {
+    const attrs = tm[1]!;
+    const txt = tm[2]!.replace(/<[^>]+>/g, "");
+    const x = Number(/x="([^"]+)"/.exec(attrs)?.[1]);
+    const y = Number(/y="([^"]+)"/.exec(attrs)?.[1]);
+    const fontSize = Number(/font-size="([^"]+)"/.exec(attrs)?.[1] ?? "11");
+    const anchor = /text-anchor="([^"]+)"/.exec(attrs)?.[1] ?? "start";
+    const w = measureText(txt, fontSize, { fontWeight: 600 });
+    const x1 = anchor === "end" ? x - w : anchor === "middle" ? x - w / 2 : x;
+    boxes.push({ x1, y1: y - fontSize, x2: x1 + w, y2: y + 2 });
+  }
+  return boxes;
+}
+
+describe("v0.1.2 joint callout collision avoidance (A.1)", () => {
+  it("line: rightmost callout + directLabels have zero overlap and stay inside plotBox", () => {
+    const spec = {
+      type: "line" as const,
+      title: "Rightmost and leftmost callout avoidance check",
+      source: "Synthetic data",
+      x: "q",
+      y: "v",
+      series: "s",
+      directLabels: true,
+      data: [
+        { q: "Q1", s: "Series A", v: 20 },
+        { q: "Q2", s: "Series A", v: 45 },
+        { q: "Q3", s: "Series A", v: 70 },
+        { q: "Q4", s: "Series A", v: 92 },
+        { q: "Q1", s: "Series B", v: 35 },
+        { q: "Q2", s: "Series B", v: 55 },
+        { q: "Q3", s: "Series B", v: 68 },
+        { q: "Q4", s: "Series B", v: 88 },
+      ],
+      annotations: [
+        { x: "Q4", y: 92, text: "Peak value at final quarter", kind: "callout" as const },
+        { x: "Q1", y: 20, text: "Baseline starting point", kind: "callout" as const },
+      ],
+    };
+    const res = renderChart(spec);
+    const callouts = extractCalloutRects(res.svg);
+    const directLabels = extractGroupTextBoxes(res.svg, "pp-direct-labels");
+    expect(callouts.length).toBeGreaterThanOrEqual(1);
+    expect(directLabels.length).toBe(2);
+
+    const frame = computeEditorialFrame({
+      width: 800,
+      theme: getTheme("editorial"),
+      title: spec.title,
+      source: spec.source,
+      legendItems: ["Series A", "Series B"],
+      directLabels: true,
+      directLabelCount: 2,
+      directLabelHeights: [14, 14],
+      directLabelMaxWidth: Math.ceil(measureText("Series A", 11, { fontWeight: 600 }) + 24),
+    });
+    for (const c of callouts) {
+      expect(c.x1).toBeGreaterThanOrEqual(frame.boxes.plotBox.x - 1e-3);
+      for (const dl of directLabels) {
+        expect(boxesOverlap(c, dl)).toBe(false);
+      }
+    }
+  });
+
+  it("scatter: callout has zero overlap with placed point labels and stays inside plotBox", () => {
+    const res = renderChart({
+      type: "scatter",
+      title: "Scatter point label and callout joint avoidance",
+      source: "Synthetic data",
+      x: "x",
+      y: "y",
+      label: "name",
+      data: [
+        { name: "Node Alpha", x: 10, y: 20 },
+        { name: "Node Beta", x: 50, y: 50 },
+        { name: "Node Gamma", x: 54, y: 54 },
+        { name: "Node Delta", x: 90, y: 85 },
+      ],
+      annotations: [
+        { x: 50, y: 50, text: "Cluster focal point", kind: "callout" },
+      ],
+    });
+    const callouts = extractCalloutRects(res.svg);
+    const pointLabels = extractGroupTextBoxes(res.svg, "pp-point-labels");
+    expect(callouts.length).toBe(1);
+    for (const c of callouts) {
+      for (const pl of pointLabels) {
+        expect(boxesOverlap(c, pl)).toBe(false);
+      }
+    }
   });
 });

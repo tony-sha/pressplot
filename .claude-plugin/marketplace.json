@@ -1,0 +1,33 @@
+{
+  "name": "pressplot",
+  "owner": {
+    "name": "tony-sha",
+    "url": "https://github.com/tony-sha"
+  },
+  "metadata": {
+    "description": "Publication-grade deterministic chart & bespoke infographic plugin for Claude Code (17 chart types × 9 art-directed themes).",
+    "version": "0.1.1"
+  },
+  "plugins": [
+    {
+      "name": "pressplot",
+      "source": "./",
+      "description": "Zero-dependency deterministic SVG & HTML chart engine bundling the pressplot Agent Skill (17 chart recipes) and MCP server.",
+      "license": "MIT",
+      "homepage": "https://tony-sha.github.io/pressplot/",
+      "skills": [
+        "./skills/pressplot"
+      ],
+      "mcpServers": {
+        "pressplot": {
+          "command": "npx",
+          "args": [
+            "-y",
+            "pressplot",
+            "mcp"
+          ]
+        }
+      }
+    }
+  ]
+}

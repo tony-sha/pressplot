@@ -4,7 +4,7 @@ import {
   type LintFinding,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatDelta,
@@ -179,17 +179,31 @@ export function renderDumbbell(
     });
   }
 
-  if (spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min)) {
-    minV = Math.min(minV, spec.yAxis.min);
+  const rawDataMinV = minV;
+  const rawDataMaxV = maxV;
+  const hasExpMinV = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxV = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
+  if (hasExpMinV) {
+    minV = spec.yAxis!.min!;
   }
-  if (spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max)) {
-    maxV = Math.max(maxV, spec.yAxis.max);
+  if (hasExpMaxV) {
+    maxV = spec.yAxis!.max!;
+  }
+  if (hasExpMinV && hasExpMaxV && minV >= maxV) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `yAxis.min (${minV}) must be strictly less than yAxis.max (${maxV}).`,
+      { field: "yAxis" },
+    );
   }
 
   const valScale = computeNiceScale(minV, maxV, {
     includeZero: spec.yAxis?.includeZero ?? false,
     tickCount: spec.yAxis?.tickCount ?? 5,
     padFactor: 0.08,
+    hasExplicitMin: hasExpMinV,
+    hasExplicitMax: hasExpMaxV,
+    clampBounds: resolvePercentClampBounds(spec.yAxis, rawDataMinV, rawDataMaxV),
   });
 
   const formatV = (v: number): string => formatAxisNumber(v, spec.yAxis);
@@ -232,6 +246,7 @@ export function renderDumbbell(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -243,7 +258,14 @@ export function renderDumbbell(
     directLabels: false,
     leftGutterWidth: leftGutterW,
     rightGutterWidth: rightGutterW,
-    bottomAxisHeight: spec.xAxis?.label ? 44 : 28,
+    bottomAxisHeight:
+      orientation === "horizontal"
+        ? spec.yAxis?.label?.trim()
+          ? 48
+          : 28
+        : spec.xAxis?.label?.trim()
+          ? 44
+          : 28,
     minPlotHeight: orientation === "horizontal" ? Math.max(180, items.length * 32 + 16) : 220,
     hashSeed: ctx?.hashSeed,
     compact,
@@ -404,6 +426,20 @@ export function renderDumbbell(
         );
       }
     }
+
+    if (spec.yAxis?.label?.trim()) {
+      axisParts.push(
+        text(spec.yAxis.label.trim(), {
+          x: fmtCoord(plotBox.x + plotBox.width / 2),
+          y: fmtCoord(plotBox.y + plotBox.height + 34),
+          "text-anchor": "middle",
+          "font-family": theme.fontBody,
+          "font-size": 10.5,
+          fill: theme.secondary,
+          class: "pp-secondary",
+        }),
+      );
+    }
   } else {
     // Vertical dumbbells
     const yMap = (v: number): number => valScale.map(v, plotBox.y + plotBox.height, plotBox.y);
@@ -489,6 +525,20 @@ export function renderDumbbell(
         text(tk.label, {
           x: fmtCoord(tk.x),
           y: fmtCoord(plotBox.y + plotBox.height + 16),
+          "text-anchor": "middle",
+          "font-family": theme.fontBody,
+          "font-size": 10.5,
+          fill: theme.secondary,
+          class: "pp-secondary",
+        }),
+      );
+    }
+
+    if (spec.xAxis?.label?.trim()) {
+      axisParts.push(
+        text(spec.xAxis.label.trim(), {
+          x: fmtCoord(plotBox.x + plotBox.width / 2),
+          y: fmtCoord(plotBox.y + plotBox.height + 34),
           "text-anchor": "middle",
           "font-family": theme.fontBody,
           "font-size": 10.5,

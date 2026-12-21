@@ -566,6 +566,73 @@ async function auditInteractiveHtml(cdp, sessionId, baseUrl, chartType) {
   return { chartType, ...probe, errors, cspViolations };
 }
 
+async function auditInlineSvg(cdp, sessionId, svgMarkup, label) {
+  const report = await evaluate(
+    cdp,
+    sessionId,
+    `(async () => {
+      const host = document.getElementById("host");
+      host.innerHTML = ${JSON.stringify(svgMarkup)};
+      const svg = host.querySelector("svg");
+      if (!svg) return { ok: false, error: "No <svg> root element" };
+      const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\\s,]+/).map(Number);
+      if (vb.length !== 4 || vb.some((n) => !Number.isFinite(n))) {
+        return { ok: false, error: "Invalid viewBox: " + svg.getAttribute("viewBox") };
+      }
+      const [vbX, vbY, vbW, vbH] = vb;
+      svg.style.width = vbW + "px";
+      svg.style.height = vbH + "px";
+      svg.style.display = "block";
+      await new Promise((r) => setTimeout(r, 25));
+      const svgRect = svg.getBoundingClientRect();
+      const scaleX = svgRect.width / vbW;
+      const scaleY = svgRect.height / vbH;
+      const textNodes = Array.from(svg.querySelectorAll("text"));
+      const boxes = [];
+      const clips = [];
+      const overlaps = [];
+      const isVisible = (el) => {
+        const cs = getComputedStyle(el);
+        return cs.display !== "none" && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0.01;
+      };
+      const intersectArea = (a, b) => {
+        const ix = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const iy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (ix <= 0 || iy <= 0) return 0;
+        return ix * iy;
+      };
+      for (const t of textNodes) {
+        if (!isVisible(t)) continue;
+        const txt = (t.textContent || "").replace(/\\s+/g, " ").trim();
+        if (!txt) continue;
+        const r = t.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const box = {
+          text: txt,
+          l: (r.left - svgRect.left) / scaleX + vbX,
+          t: (r.top - svgRect.top) / scaleY + vbY,
+          r: (r.right - svgRect.left) / scaleX + vbX,
+          b: (r.bottom - svgRect.top) / scaleY + vbY,
+        };
+        if (box.l < vbX - 1 || box.t < vbY - 1 || box.r > vbX + vbW + 1 || box.b > vbY + vbH + 1) {
+          clips.push({ text: txt, ...box, vbW, vbH });
+        }
+        boxes.push(box);
+      }
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const area = intersectArea(boxes[i], boxes[j]);
+          if (area > 0) {
+            overlaps.push({ a: boxes[i].text, b: boxes[j].text, area: Number(area.toFixed(1)) });
+          }
+        }
+      }
+      return { ok: true, label: ${JSON.stringify(label)}, textCount: boxes.length, clips, overlaps };
+    })()`,
+  );
+  return report;
+}
+
 async function main() {
   if (!fs.existsSync(CHROME_PATH)) {
     throw new Error(`Google Chrome not found at "${CHROME_PATH}".`);
@@ -641,6 +708,135 @@ async function main() {
       } else {
         const tag = isIntentionalSlop ? "SKIP(slop-demo)" : "PASS";
         console.log(`${tag} ${file}: ${rep.textCount} texts, ${rep.clips.length} clips, ${rep.overlaps.length} overlaps`);
+      }
+    }
+
+    // v0.1.2 synthetic Chrome QA scenarios (run on foreground tab before spawning extra tabs)
+    if (fs.existsSync(DIST_INDEX)) {
+      const core = await import(pathToFileURL(DIST_INDEX).href);
+      const extraSpecs = [
+        {
+          label: "v012-line-cjk-callout",
+          spec: {
+            type: "line",
+            theme: "editorial",
+            kicker: "24ms · p99",
+            title: "核心接口平均响应延迟在重构后显著下降",
+            subtitle: "四个季度的成功率变化（%）",
+            source: "Synthetic telemetry",
+            x: "q",
+            y: "v",
+            series: "s",
+            yAxis: { format: "percent" },
+            directLabels: true,
+            data: [
+              { q: "Q1", s: "Series A", v: 62 },
+              { q: "Q2", s: "Series A", v: 74 },
+              { q: "Q3", s: "Series A", v: 83 },
+              { q: "Q4", s: "Series A", v: 94 },
+              { q: "Q1", s: "Series B", v: 58 },
+              { q: "Q2", s: "Series B", v: 66 },
+              { q: "Q3", s: "Series B", v: 75 },
+              { q: "Q4", s: "Series B", v: 88 },
+            ],
+            annotations: [
+              { x: "Q4", y: 94, text: "峰值 94%", kind: "callout" },
+              { x: "Q1", y: 58, text: "基线起点", kind: "callout" },
+            ],
+          },
+        },
+        {
+          label: "v012-marimekko-skewed-cjk",
+          spec: {
+            type: "marimekko",
+            theme: "kyoto",
+            kicker: "metric_group=14",
+            title: "偏态分布下窄列标签自动在底部交错排布",
+            subtitle: "列宽代表整体占比，尾列自动归并",
+            source: "Synthetic sample",
+            x: "cat",
+            series: "mode",
+            y: "val",
+            otherThreshold: 0.05,
+            data: [
+              { cat: "核心流量", mode: "模式甲", val: 50 },
+              { cat: "核心流量", mode: "模式乙", val: 25 },
+              { cat: "常规通道", mode: "模式甲", val: 8 },
+              { cat: "常规通道", mode: "模式乙", val: 4 },
+              { cat: "实验分组", mode: "模式甲", val: 4 },
+              { cat: "实验分组", mode: "模式乙", val: 2 },
+              { cat: "灰测节点", mode: "模式甲", val: 2 },
+              { cat: "灰测节点", mode: "模式乙", val: 2 },
+              { cat: "备用链路", mode: "模式甲", val: 2 },
+              { cat: "备用链路", mode: "模式乙", val: 1 },
+            ],
+          },
+        },
+        {
+          label: "v012-bar-horizontal-monocle",
+          spec: {
+            type: "bar",
+            theme: "monocle",
+            title: "横向柱状图底部轴标题与页脚保持清晰间距",
+            source: "Synthetic data",
+            x: "cat",
+            y: "val",
+            orientation: "horizontal",
+            yAxis: { label: "响应延迟 (ms)" },
+            data: [
+              { cat: "Category Alpha", val: 48 },
+              { cat: "Category Beta", val: 31 },
+              { cat: "Category Gamma", val: 19 },
+            ],
+          },
+        },
+        {
+          label: "v012-dumbbell-horizontal-monocle",
+          spec: {
+            type: "dumbbell",
+            theme: "monocle",
+            title: "横向哑铃图底部轴标题留白与金线避让检查",
+            source: "Synthetic data",
+            x: "cat",
+            yStart: "before",
+            y: "after",
+            orientation: "horizontal",
+            yAxis: { label: "响应延迟 (ms)" },
+            data: [
+              { cat: "Category Alpha", before: 84, after: 48 },
+              { cat: "Category Beta", before: 62, after: 31 },
+            ],
+          },
+        },
+        {
+          label: "v012-risograph-title-badge",
+          spec: {
+            type: "bar",
+            theme: "risograph",
+            plate: "PLATE 099",
+            title: "无眉题长标题在瑞士网格右上徽章前安全换行",
+            source: "Synthetic data",
+            x: "k",
+            y: "v",
+            data: [
+              { k: "Alpha", v: 30 },
+              { k: "Beta", v: 50 },
+              { k: "Gamma", v: 40 },
+            ],
+          },
+        },
+      ];
+      for (const item of extraSpecs) {
+        const rendered = core.renderChart(item.spec);
+        const rep = await auditInlineSvg(cdp, sessionId, rendered.svg, item.label);
+        if (!rep.ok || rep.clips.length > 0 || rep.overlaps.length > 0) {
+          svgFailures.push({ file: item.label, clips: rep.clips, overlaps: rep.overlaps, error: rep.error });
+          console.log(`FAIL ${item.label}: ${rep.clips?.length ?? 0} clips, ${rep.overlaps?.length ?? 0} overlaps`);
+          for (const c of (rep.clips || []).slice(0, 5)) console.log(`  CLIP "${c.text}"`);
+          for (const o of (rep.overlaps || []).slice(0, 5)) console.log(`  OVERLAP (${o.area}px²) "${o.a}" vs "${o.b}"`);
+        } else {
+          console.log(`PASS ${item.label}: ${rep.textCount} texts, 0 clips, 0 overlaps`);
+        }
       }
     }
 

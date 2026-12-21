@@ -192,12 +192,19 @@ Add `pressplot` to your MCP client configuration. It runs over dual-framing stdi
 
 > **Fail-closed write sandbox:** Without `--output-dir`, writing files is disabled (`WRITE_DISABLED`). When `--output-dir` is enabled, paths are strictly allowlisted to `.svg`/`.html`, reject `..`/symlinks/reserved names, enforce `overwrite: false` by default, cap writes at `10 MiB`, and open files with `O_NOFOLLOW` inside the resolved real directory. Large inline responses over `18 KiB` emit a compact warning suggesting `outputPath` to stay comfortably below tool-output limits.
 
-### 3. Universal Agent Skill (Claude Code / Cursor / Codex)
+### 3. Universal Agent Skill & Claude Code Plugin (Claude Code / Cursor / Codex)
 
-PressPlot ships `skills/pressplot/SKILL.md` so coding agents learn when to invoke `pressplot`, which chart type fits the data, and how to pass the Anti-Slop linter:
+Install the progressive-disclosure skill (with 17 copy-paste chart recipes in `skills/pressplot/references/chart-recipes.md`) or add the native **Claude Code Plugin** bundling both the Skill and MCP server:
 
 ```bash
+# Universal Agent Skill (Claude Code / Cursor / Codex)
 npx skills add tony-sha/pressplot
+```
+
+```text
+# Native Claude Code Plugin Marketplace (Skill + MCP)
+/plugin marketplace add tony-sha/pressplot
+/plugin install pressplot@pressplot
 ```
 
 ### 4. Pi Coding Agent Native Extension

@@ -4,7 +4,7 @@ import {
   type LintFinding,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale, linearScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, linearScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatDelta,
@@ -233,6 +233,7 @@ export function renderSparkgrid(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -256,10 +257,18 @@ export function renderSparkgrid(
   const includeZero = panelType === "bar" ? true : (spec.yAxis?.includeZero ?? false);
   const formatV = (v: number): string => formatAxisNumber(v, spec.yAxis);
 
+  const hasExpMinY = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxY = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
   const globalYScale = computeNiceScale(
-    spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min) ? spec.yAxis.min : globalMinY,
-    spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max) ? spec.yAxis.max : globalMaxY,
-    { includeZero, tickCount: 3 },
+    hasExpMinY ? spec.yAxis!.min! : globalMinY,
+    hasExpMaxY ? spec.yAxis!.max! : globalMaxY,
+    {
+      includeZero,
+      tickCount: spec.yAxis?.tickCount ?? 3,
+      hasExplicitMin: hasExpMinY,
+      hasExplicitMax: hasExpMaxY,
+      clampBounds: resolvePercentClampBounds(spec.yAxis, globalMinY, globalMaxY),
+    },
   );
   const [gMinX, gMaxX] = padContinuousDomain(globalMinX, globalMaxX, xMode === "time");
 
@@ -296,7 +305,15 @@ export function renderSparkgrid(
 
     const yScale = sharedScale
       ? globalYScale
-      : computeNiceScale(localMinY, localMaxY, { includeZero, tickCount: 3 });
+      : computeNiceScale(localMinY, localMaxY, {
+          includeZero,
+          tickCount: spec.yAxis?.tickCount ?? 3,
+          clampBounds: resolvePercentClampBounds(
+            spec.yAxis ? { ...spec.yAxis, min: undefined, max: undefined } : undefined,
+            localMinY,
+            localMaxY,
+          ),
+        });
     const [pMinX, pMaxX] = sharedXScale
       ? [gMinX, gMaxX]
       : padContinuousDomain(localMinX, localMaxX, xMode === "time");
