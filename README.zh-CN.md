@@ -7,6 +7,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [在线演练场](https://tony-sha.github.io/pressplot/)
 
 [![npm version](https://img.shields.io/npm/v/pressplot.svg?color=b8292f)](https://www.npmjs.com/package/pressplot)
+[![Agent Skill on skills.sh](https://img.shields.io/badge/Agent_Skill-skills.sh-1a1918.svg)](https://skills.sh/tony-sha/pressplot/pressplot)
 [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-266a47.svg)](package.json)
 [![17 Charts x 9 Art Systems](https://img.shields.io/badge/charts-17%20%C3%97%209%20art%20systems-1a1918.svg)](#17-类图型总表)
 [![CI](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml/badge.svg)](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml)
@@ -15,6 +16,15 @@
 </div>
 
 PressPlot 将扁平的 JSON 或 CSV 表格直接渲染为 **8 类核心统计图**与 **9 类高阶定制信息图**，覆盖 **9 套独立艺术设计体系**。零运行时依赖、无需 Chromium/无头浏览器、跨平台逐字节确定性输出，并通过同一个包提供 **CLI**、**MCP Server**、**通用 Agent Skill**、**Pi Coding Agent 原生扩展** 以及 **零后端浏览器实时演练场**。
+
+```bash
+# 通用 Agent Skill (Claude Code / Codex / Cursor / Gemini CLI / Windsurf / Antigravity)
+npx skills add tony-sha/pressplot
+
+# Claude Code 原生插件市场: /plugin marketplace add tony-sha/pressplot && /plugin install pressplot@pressplot
+# Pi Coding Agent: pi install npm:pressplot
+# MCP Server: npx -y pressplot mcp
+```
 
 ---
 
