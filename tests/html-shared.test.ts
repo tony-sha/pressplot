@@ -188,7 +188,7 @@ describe("html-shared browser-safe infrastructure", () => {
     }
   });
 
-  it("freezes report constants and PressPlotCore optional renderReport contract", () => {
+  it("freezes report constants and PressPlotCore required renderReport contract", () => {
     expect(REPORT_MAX_SECTIONS).toBe(12);
     expect(REPORT_MAX_CHARTS).toBe(24);
     expect(REPORT_MAX_KPIS).toBe(6);

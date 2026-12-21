@@ -333,6 +333,7 @@ function isCoreObject(value: unknown): value is PressPlotCore {
   const candidate = value as Partial<PressPlotCore>;
   return (
     typeof candidate.renderChart === "function" &&
+    typeof candidate.renderReport === "function" &&
     typeof candidate.lintChart === "function" &&
     typeof candidate.parseCsv === "function" &&
     typeof candidate.recommendChart === "function"
@@ -345,6 +346,7 @@ function extractCore(mod: BundleNamespace): PressPlotCore | null {
   if (isCoreObject(mod.default)) return mod.default;
   if (
     typeof mod.renderChart === "function" &&
+    typeof mod.renderReport === "function" &&
     typeof mod.lintChart === "function" &&
     typeof mod.parseCsv === "function" &&
     typeof mod.recommendChart === "function" &&
@@ -358,7 +360,7 @@ function extractCore(mod: BundleNamespace): PressPlotCore | null {
       version: typeof mod.version === "string" ? mod.version : "0.1.1",
       renderChart: mod.renderChart,
       renderFromCsv: mod.renderFromCsv,
-      ...(typeof mod.renderReport === "function" ? { renderReport: mod.renderReport } : {}),
+      renderReport: mod.renderReport,
       parseCsv: mod.parseCsv,
       lintChart: mod.lintChart,
       recommendChart: mod.recommendChart,

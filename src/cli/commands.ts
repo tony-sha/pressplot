@@ -310,11 +310,6 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
           }
 
           case "report": {
-            if (typeof core.renderReport !== "function") {
-              throw new Error(
-                "Report rendering (renderReport) is not available in this PressPlotCore build.",
-              );
-            }
             const inputArg = parsed.positionals[0];
             const raw = await readInputText(inputArg, io, MAX_CLI_REPORT_INPUT_BYTES);
             const spec = parseReportSpecJson(raw);

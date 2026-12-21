@@ -31,10 +31,8 @@ export interface PressPlotCore {
   renderFromCsv(csvText: string, options?: RenderFromCsvOptions): RenderResult;
   /**
    * Multi-chart publication report renderer.
-   * Optional during Wave-0 so Wave-1 tracks stay conflict-free; tightened to
-   * required during Wave-2 integration.
    */
-  renderReport?: RenderReportFn;
+  renderReport: RenderReportFn;
   parseCsv(csvText: string, options?: CsvParseOptions): CsvParseResult;
   lintChart(spec: ChartSpec, telemetry?: RenderTelemetry): LintReport;
   recommendChart(rows: DataRow[], intent?: string): RecommendResult;

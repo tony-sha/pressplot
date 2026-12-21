@@ -27,6 +27,11 @@ function startStaticServer(htmlFixtures = new Map()) {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+      if (urlPath === "/favicon.ico") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
       let filePath;
       if (urlPath === "/__qa_host__") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -566,6 +571,510 @@ async function auditInteractiveHtml(cdp, sessionId, baseUrl, chartType) {
   return { chartType, ...probe, errors, cspViolations };
 }
 
+async function auditMultiChartReport(cdp, sessionId, baseUrl) {
+  const errors = [];
+  const cspViolations = [];
+  const onConsole = (params, sid) => {
+    if (sid === sessionId && params.type === "error") {
+      errors.push(params.args.map((a) => a.value ?? a.description ?? "").join(" "));
+    }
+  };
+  const onExc = (params, sid) => {
+    if (sid === sessionId) {
+      errors.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || "exception");
+    }
+  };
+  const onLog = (params, sid) => {
+    if (sid === sessionId && params.entry?.level === "error") {
+      errors.push(`[${params.entry.source}] ${params.entry.text}`);
+    }
+  };
+  cdp.on("Runtime.consoleAPICalled", onConsole);
+  cdp.on("Runtime.exceptionThrown", onExc);
+  cdp.on("Log.entryAdded", onLog);
+
+  await waitForLoad(cdp, sessionId, `${baseUrl}/__qa_html__/report-v020.html`);
+
+  const probe = await evaluate(
+    cdp,
+    sessionId,
+    `(async () => {
+      const violations = [];
+      document.addEventListener("securitypolicyviolation", (e) => {
+        violations.push(e.violatedDirective + ": " + e.blockedURI);
+      });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const failures = [];
+      const allScriptText = Array.from(document.querySelectorAll("script"))
+        .filter((s) => s.type !== "application/json")
+        .map((s) => s.textContent || "")
+        .join("\\n");
+      if (/\\.innerHTML\\s*=/.test(allScriptText)) {
+        failures.push("Inline script contains innerHTML assignment");
+      }
+
+      // 1. Check zero duplicate id attributes across the entire document (HTML + all SVG variants)
+      const idCounts = new Map();
+      const allWithId = document.querySelectorAll("[id]");
+      for (const el of allWithId) {
+        const id = el.getAttribute("id");
+        if (!id) continue;
+        idCounts.set(id, (idCounts.get(id) || 0) + 1);
+      }
+      const duplicateIds = [];
+      for (const [id, count] of idCounts.entries()) {
+        if (count > 1) duplicateIds.push({ id, count });
+      }
+      if (duplicateIds.length > 0) {
+        failures.push("Duplicate DOM/XML IDs found: " + JSON.stringify(duplicateIds.slice(0, 10)));
+      }
+
+      const tabs = Array.from(document.querySelectorAll('.pp-tab-btn'));
+      const sections = Array.from(document.querySelectorAll('.pp-report-section'));
+      const themeBtns = Array.from(document.querySelectorAll('.pp-theme-btn'));
+      const expandBtn = document.getElementById('pp-expand-btn');
+      const tooltip = document.getElementById('pp-tooltip');
+
+      if (tabs.length !== 3 || sections.length !== 3 || themeBtns.length < 2 || !expandBtn || !tooltip) {
+        failures.push("Missing expected report chrome elements");
+        return { ok: false, failures, duplicateIds, violations };
+      }
+
+      // Initially only first section is visible
+      const initialHiddenOk = !sections[0].hidden && sections[1].hidden && sections[2].hidden;
+      if (!initialHiddenOk) failures.push("Initial tab visibility incorrect");
+
+      // 2. Tab click switch
+      tabs[1].click();
+      await new Promise((r) => requestAnimationFrame(r));
+      const tabClickOk =
+        tabs[1].getAttribute("aria-selected") === "true" &&
+        sections[0].hidden &&
+        !sections[1].hidden &&
+        sections[2].hidden;
+      if (!tabClickOk) failures.push("Tab click switch failed");
+
+      // 3. Keyboard ArrowRight switch from tab 1 -> tab 2
+      tabs[1].focus();
+      tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(r));
+      const arrowKeyOk =
+        tabs[2].getAttribute("aria-selected") === "true" &&
+        sections[0].hidden &&
+        sections[1].hidden &&
+        !sections[2].hidden;
+      if (!arrowKeyOk) failures.push("Keyboard ArrowRight tab switch failed");
+
+      // 4. Expand All Plates
+      expandBtn.click();
+      await new Promise((r) => requestAnimationFrame(r));
+      const expandOk =
+        expandBtn.getAttribute("aria-pressed") === "true" &&
+        sections.every((s) => !s.hidden);
+      if (!expandOk) failures.push("All Plates expand failed");
+
+      // 5. Audit ALL embedded SVG variants (both themes) for real getBoundingClientRect() clips & overlaps
+      const svgAudits = [];
+      const svgTextIssues = [];
+      const measureVisibleSvgs = async (themeLabel) => {
+        const variants = Array.from(document.querySelectorAll('.pp-plate-variant:not([hidden])'));
+        for (let vi = 0; vi < variants.length; vi++) {
+          const svg = variants[vi].querySelector('svg');
+          if (!svg) continue;
+          const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\\s,]+/).map(Number);
+          if (vb.length !== 4 || vb.some((n) => !Number.isFinite(n))) {
+            svgTextIssues.push({ plate: vi, theme: themeLabel, error: "Invalid viewBox" });
+            continue;
+          }
+          const [vbX, vbY, vbW, vbH] = vb;
+          const svgRect = svg.getBoundingClientRect();
+          if (svgRect.width <= 0 || svgRect.height <= 0) {
+            svgTextIssues.push({ plate: vi, theme: themeLabel, error: "Zero-sized SVG" });
+            continue;
+          }
+          const scaleX = svgRect.width / vbW;
+          const scaleY = svgRect.height / vbH;
+          const isVisible = (el) => {
+            let cur = el;
+            while (cur && cur !== svg.parentElement) {
+              const cs = getComputedStyle(cur);
+              if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return false;
+              cur = cur.parentElement;
+            }
+            return true;
+          };
+          const getTextBox = (t) => {
+            const hasTextPath = Boolean(t.querySelector("textPath"));
+            if (hasTextPath) {
+              const count = t.getNumberOfChars();
+              const charBoxes = [];
+              let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
+              for (let i = 0; i < count; i++) {
+                try {
+                  const ext = t.getExtentOfChar(i);
+                  if (ext.width === 0 && ext.height === 0) continue;
+                  minL = Math.min(minL, ext.x);
+                  minT = Math.min(minT, ext.y);
+                  maxR = Math.max(maxR, ext.x + ext.width);
+                  maxB = Math.max(maxB, ext.y + ext.height);
+                  charBoxes.push({ l: ext.x, t: ext.y, r: ext.x + ext.width, b: ext.y + ext.height });
+                } catch {}
+              }
+              if (!Number.isFinite(minL)) return null;
+              return { l: minL, t: minT, r: maxR, b: maxB, curved: true, charBoxes };
+            }
+            const r = t.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) return null;
+            return {
+              l: (r.left - svgRect.left) / scaleX + vbX,
+              t: (r.top - svgRect.top) / scaleY + vbY,
+              r: (r.right - svgRect.left) / scaleX + vbX,
+              b: (r.bottom - svgRect.top) / scaleY + vbY,
+              curved: false,
+            };
+          };
+          const intersectArea = (a, b) => {
+            const ix = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+            const iy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+            return ix > 0 && iy > 0 ? ix * iy : 0;
+          };
+          const boxes = [];
+          const clips = [];
+          const overlaps = [];
+          for (const t of svg.querySelectorAll("text")) {
+            if (!isVisible(t)) continue;
+            const txt = (t.textContent || "").replace(/\\s+/g, " ").trim();
+            if (!txt) continue;
+            const box = getTextBox(t);
+            if (!box) continue;
+            const cs = getComputedStyle(t);
+            if (box.l < vbX - 1 || box.t < vbY - 1 || box.r > vbX + vbW + 1 || box.b > vbY + vbH + 1) {
+              clips.push({ text: txt, box: [Number(box.l.toFixed(1)), Number(box.t.toFixed(1)), Number(box.r.toFixed(1)), Number(box.b.toFixed(1))], vbW, vbH });
+            }
+            boxes.push({ text: txt, pointerEvents: cs.pointerEvents, ...box });
+          }
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i], b = boxes[j];
+              if (a.text === b.text && Math.abs(a.l - b.l) <= 1.5 && Math.abs(a.t - b.t) <= 1.5 && (a.pointerEvents === "none" || b.pointerEvents === "none")) continue;
+              let area = 0;
+              if (a.curved || b.curved) {
+                const listA = a.curved ? a.charBoxes : [a];
+                const listB = b.curved ? b.charBoxes : [b];
+                for (const ca of listA) for (const cb of listB) area += intersectArea(ca, cb);
+              } else {
+                area = intersectArea(a, b);
+              }
+              if (area > 0) {
+                overlaps.push({ a: a.text, b: b.text, area: Number(area.toFixed(1)) });
+              }
+            }
+          }
+          svgAudits.push({ plate: vi, theme: themeLabel, textCount: boxes.length, clips: clips.length, overlaps: overlaps.length });
+          if (clips.length > 0 || overlaps.length > 0) {
+            svgTextIssues.push({ plate: vi, theme: themeLabel, clips: clips.slice(0, 5), overlaps: overlaps.slice(0, 5) });
+          }
+        }
+      };
+
+      const initialTheme = document.body.getAttribute("data-report-theme");
+      const initialIsDark = document.body.getAttribute("data-is-dark");
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await measureVisibleSvgs(initialTheme);
+
+      // 6. Theme toggle Light <-> Dark
+      const altThemeBtn = themeBtns.find((b) => b.getAttribute("data-target-theme") !== initialTheme);
+      let themeSwitchOk = false;
+      if (altThemeBtn) {
+        const altId = altThemeBtn.getAttribute("data-target-theme");
+        altThemeBtn.click();
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const nextTheme = document.body.getAttribute("data-report-theme");
+        const nextIsDark = document.body.getAttribute("data-is-dark");
+        const visibleVariants = Array.from(document.querySelectorAll('.pp-plate-variant:not([hidden])'));
+        const allMatchAlt = visibleVariants.length === 4 && visibleVariants.every((v) => v.getAttribute("data-theme-id") === altId);
+        themeSwitchOk = nextTheme === altId && nextIsDark !== initialIsDark && allMatchAlt;
+        if (!themeSwitchOk) failures.push("Theme switch to dark variant failed");
+        await measureVisibleSvgs(nextTheme);
+        // Switch back to initial theme
+        const origBtn = themeBtns.find((b) => b.getAttribute("data-target-theme") === initialTheme);
+        if (origBtn) {
+          origBtn.click();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
+      } else {
+        failures.push("No alternate theme button found");
+      }
+
+      if (svgTextIssues.length > 0) {
+        failures.push("Report SVG text issues: " + JSON.stringify(svgTextIssues));
+      }
+
+      // 7. Cross-plate shared tooltip & highlight linking while expanded
+      const stages = Array.from(document.querySelectorAll('.pp-plate-stage'));
+      const hoverResults = [];
+      for (let si = 0; si < stages.length; si++) {
+        const stage = stages[si];
+        const visibleVariant = stage.querySelector('.pp-plate-variant:not([hidden])');
+        const marks = visibleVariant
+          ? Array.from(visibleVariant.querySelectorAll('svg [data-interactive]:not([data-interactive=""])'))
+          : [];
+        if (marks.length === 0) continue;
+        const target = marks[0];
+        const rect = target.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        target.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, clientX: cx, clientY: cy }));
+        await new Promise((r) => requestAnimationFrame(r));
+        const tipVisible = tooltip.classList.contains("pp-visible");
+        const tipText = (tooltip.textContent || "").trim();
+        const focusing = stage.classList.contains("pp-focusing");
+        const dimCount = visibleVariant.querySelectorAll(".pp-dim").length;
+        stage.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, clientX: 0, clientY: 0 }));
+        await new Promise((r) => requestAnimationFrame(r));
+        const cleared = !tooltip.classList.contains("pp-visible") && !stage.classList.contains("pp-focusing") && visibleVariant.querySelectorAll(".pp-dim").length === 0;
+        hoverResults.push({ plate: si, tipVisible, tipLen: tipText.length, focusing, dimCount, cleared });
+        if (!tipVisible || tipText.length === 0 || !focusing || !cleared) {
+          failures.push("Tooltip/hover failed on plate " + si + ": " + JSON.stringify({ tipVisible, tipLen: tipText.length, focusing, dimCount, cleared }));
+        }
+      }
+      if (hoverResults.length < 2) {
+        failures.push("Expected hover checks on >=2 plates, got " + hoverResults.length);
+      }
+
+      // 8. Collapse back to Tab 0 (so tabs 1 & 2 are [hidden] for the @media print check!)
+      tabs[0].click();
+      await new Promise((r) => requestAnimationFrame(r));
+      const collapsedBeforePrint = !sections[0].hidden && sections[1].hidden && sections[2].hidden;
+      if (!collapsedBeforePrint) failures.push("Could not collapse back to tab 0 before print check");
+
+      return {
+        ok: failures.length === 0,
+        failures,
+        duplicateIds,
+        tabClickOk,
+        arrowKeyOk,
+        expandOk,
+        themeSwitchOk,
+        svgVariantsChecked: svgAudits.length,
+        totalReportTexts: svgAudits.reduce((sum, x) => sum + x.textCount, 0),
+        svgTextIssues,
+        hoverResults,
+        collapsedBeforePrint,
+        violations,
+      };
+    })()`,
+  );
+
+  // 9. Emulate @media print and verify ALL [hidden] tab sections become visible!
+  await cdp.send("Emulation.setEmulatedMedia", { media: "print" }, sessionId);
+  const printCheck = await evaluate(
+    cdp,
+    sessionId,
+    `(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const sections = Array.from(document.querySelectorAll('.pp-report-section'));
+      const hiddenAttrCount = sections.filter((s) => s.hidden).length;
+      const statuses = sections.map((s, idx) => ({
+        index: idx,
+        hasHiddenAttr: s.hidden,
+        display: getComputedStyle(s).display,
+      }));
+      const allVisible = statuses.every((s) => s.display !== "none");
+      return { hiddenAttrCount, allVisible, statuses };
+    })()`,
+  );
+  await cdp.send("Emulation.setEmulatedMedia", { media: "" }, sessionId);
+
+  if (!printCheck.allVisible || printCheck.hiddenAttrCount < 2) {
+    probe.ok = false;
+    probe.failures = [...(probe.failures || []), `Print media check failed: ${JSON.stringify(printCheck)}`];
+  }
+  if (Array.isArray(probe.violations)) {
+    cspViolations.push(...probe.violations);
+  }
+  return {
+    ...probe,
+    printCheck,
+    errors,
+    cspViolations,
+  };
+}
+
+async function auditPlaygroundReportMode(cdp, sessionId, targetId, baseUrl) {
+  const errors = [];
+  const cspViolations = [];
+  const watchedSessions = new Set([sessionId]);
+  const onConsole = (params, sid) => {
+    if (watchedSessions.has(sid) && params.type === "error") {
+      errors.push(params.args.map((a) => a.value ?? a.description ?? "").join(" "));
+    }
+  };
+  const onExc = (params, sid) => {
+    if (watchedSessions.has(sid)) {
+      errors.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || "exception");
+    }
+  };
+  const onLog = (params, sid) => {
+    if (watchedSessions.has(sid) && params.entry?.level === "error") {
+      errors.push(`[${params.entry.source}] ${params.entry.text}`);
+    }
+  };
+  cdp.on("Runtime.consoleAPICalled", onConsole);
+  cdp.on("Runtime.exceptionThrown", onExc);
+  cdp.on("Log.entryAdded", onLog);
+
+  await waitForLoad(cdp, sessionId, `${baseUrl}/site/index.html`);
+
+  // Wait for playground core to boot and switch to Report Mode
+  const setup = await evaluate(
+    cdp,
+    sessionId,
+    `(async () => {
+      window.__ppParentViolations = [];
+      document.addEventListener("securitypolicyviolation", (e) => {
+        window.__ppParentViolations.push("parent:" + e.violatedDirective + ": " + e.blockedURI);
+      });
+
+      const start = Date.now();
+      while (Date.now() - start < 8000) {
+        if (document.querySelector("#preview-mount svg") && document.getElementById("mode-report")) break;
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      const modeReportBtn = document.getElementById("mode-report");
+      if (!modeReportBtn) return { ok: false, error: "Missing #mode-report button" };
+      modeReportBtn.click();
+      await new Promise((r) => setTimeout(r, 450));
+
+      const frame = document.getElementById("report-preview-frame");
+      if (!frame) return { ok: false, error: "Missing #report-preview-frame" };
+      return {
+        ok: true,
+        sandboxAttr: frame.getAttribute("sandbox") || "",
+        usesSrcdoc: frame.hasAttribute("srcdoc") && (frame.getAttribute("srcdoc") || "").length > 0,
+        usesBlobSrc: (frame.getAttribute("src") || "").startsWith("blob:"),
+        metaText: (document.getElementById("report-meta") || {}).textContent || "",
+        parentViolations: window.__ppParentViolations,
+      };
+    })()`,
+  );
+
+  if (!setup.ok) {
+    return { ...setup, errors, cspViolations: [...(setup.parentViolations || [])] };
+  }
+
+  // Locate the sandboxed iframe OOPIF target via Target.getTargets (opaque sandbox origin!)
+  let iframeTarget = null;
+  const fStart = Date.now();
+  while (Date.now() - fStart < 6000) {
+    const targetsRes = await cdp.send("Target.getTargets");
+    const list = targetsRes.targetInfos || [];
+    iframeTarget = list.find((t) => t.type === "iframe" && t.parentId === targetId);
+    if (iframeTarget) break;
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  if (!iframeTarget) {
+    return {
+      ...setup,
+      ok: false,
+      error: "Child report iframe OOPIF target not found",
+      errors,
+      cspViolations: [...(setup.parentViolations || [])],
+    };
+  }
+
+  const { sessionId: iframeSessionId } = await cdp.send("Target.attachToTarget", {
+    targetId: iframeTarget.targetId,
+    flatten: true,
+  });
+  watchedSessions.add(iframeSessionId);
+  await cdp.send("Runtime.enable", {}, iframeSessionId);
+  await cdp.send("Log.enable", {}, iframeSessionId);
+  await new Promise((r) => setTimeout(r, 250));
+
+  const iframeProbe = await evaluate(
+    cdp,
+    iframeSessionId,
+    `(async () => {
+      const iframeViolations = [];
+      document.addEventListener("securitypolicyviolation", (e) => {
+        iframeViolations.push("iframe:" + e.violatedDirective + ": " + e.blockedURI);
+      });
+
+      const svgCount = document.querySelectorAll(".pp-plate-stage svg").length;
+      const tabs = Array.from(document.querySelectorAll(".pp-tab-btn"));
+      const sections = Array.from(document.querySelectorAll(".pp-report-section"));
+      const themeBtns = Array.from(document.querySelectorAll(".pp-theme-btn"));
+      const tooltip = document.getElementById("pp-tooltip");
+
+      let tabSwitchOk = false;
+      if (tabs.length >= 2 && sections.length >= 2) {
+        tabs[1].click();
+        await new Promise((r) => setTimeout(r, 60));
+        tabSwitchOk = tabs[1].getAttribute("aria-selected") === "true" && !sections[1].hidden && sections[0].hidden;
+        tabs[0].click();
+        await new Promise((r) => setTimeout(r, 60));
+      }
+
+      let themeSwitchOk = false;
+      const initialTheme = document.body ? document.body.getAttribute("data-report-theme") : null;
+      const altThemeBtn = themeBtns.find((b) => b.getAttribute("data-target-theme") !== initialTheme);
+      if (altThemeBtn) {
+        altThemeBtn.click();
+        await new Promise((r) => setTimeout(r, 60));
+        themeSwitchOk = document.body.getAttribute("data-report-theme") === altThemeBtn.getAttribute("data-target-theme");
+      }
+
+      let tooltipOk = false;
+      let tipLen = 0;
+      const firstMark = document.querySelector('.pp-plate-variant:not([hidden]) svg [data-interactive]:not([data-interactive=""])');
+      if (firstMark && tooltip) {
+        const rect = firstMark.getBoundingClientRect();
+        firstMark.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, cancelable: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+        await new Promise((r) => setTimeout(r, 60));
+        tipLen = (tooltip.textContent || "").trim().length;
+        tooltipOk = tooltip.classList.contains("pp-visible") && tipLen > 0;
+      }
+
+      return {
+        svgCount,
+        tabCount: tabs.length,
+        themeBtnCount: themeBtns.length,
+        tabSwitchOk,
+        themeSwitchOk,
+        tooltipOk,
+        tipLen,
+        iframeViolations,
+      };
+    })()`,
+  );
+
+  // Collect CSP errors emitted via Log.entryAdded / console / securitypolicyviolation
+  const cspFromLogs = errors.filter((e) => /content security policy|csp/i.test(e));
+  cspViolations.push(
+    ...(setup.parentViolations || []),
+    ...(iframeProbe.iframeViolations || []),
+    ...cspFromLogs,
+  );
+
+  const ok =
+    iframeProbe.svgCount >= 3 &&
+    iframeProbe.tabSwitchOk === true &&
+    iframeProbe.themeSwitchOk === true &&
+    iframeProbe.tooltipOk === true &&
+    errors.length === 0 &&
+    cspViolations.length === 0;
+
+  return {
+    ...setup,
+    ...iframeProbe,
+    errors,
+    cspViolations,
+    ok,
+  };
+}
+
 async function auditInlineSvg(cdp, sessionId, svgMarkup, label) {
   const report = await evaluate(
     cdp,
@@ -645,7 +1154,7 @@ async function main() {
     throw new Error(`No SVG files found in ${ASSETS_DIR}. Run "npm run gallery" first.`);
   }
 
-  // Build interactive HTML fixtures for bespoke P1 hover verification
+  // Build interactive HTML fixtures for bespoke P1 hover verification + 4-plate multi-chart report QA
   const htmlFixtureTypes = ["sankey", "chord", "sunburst", "focal-bubble"];
   const htmlFixtures = new Map();
   if (fs.existsSync(DIST_INDEX)) {
@@ -656,6 +1165,59 @@ async function main() {
         const res = core.renderChart(ex.spec, { format: "html", theme: ex.defaultTheme });
         htmlFixtures.set(ct, res.html);
       }
+    }
+
+    const lineEx = core.getExample("line");
+    const sankeyEx = core.getExample("sankey");
+    const marimekkoEx = core.getExample("marimekko");
+    if (lineEx && sankeyEx && marimekkoEx && typeof core.renderReport === "function") {
+      const reportRes = core.renderReport({
+        kicker: "SYNTHETIC BRIEF · 合成简报",
+        title: "Quarterly Reliability & Flow Digest / 季度稳定性与流转摘要",
+        subtitle: "4-plate publication report (core + bespoke + duplicate spec ID collision guard)",
+        theme: "editorial",
+        themeSwitch: "pair",
+        layout: "tabs",
+        meta: [
+          { label: "Period", value: "2026 Q1" },
+          { label: "Edition", value: "Synthetic QA" },
+        ],
+        kpis: [
+          { label: "Availability", value: "99.94%", delta: "+0.08%", trend: "positive" },
+          { label: "P95 Latency", value: "24 ms", delta: "-11%", trend: "positive" },
+          { label: "Error Rate", value: "0.06%", delta: "-0.02%", trend: "positive" },
+        ],
+        sections: [
+          {
+            id: "core-trend",
+            title: "核心趋势 · Core Trend",
+            intro: "Core line trend chart with bilingual annotations.",
+            charts: [lineEx.spec],
+            callout: {
+              title: "Key finding / 核心结论",
+              body: "Latency fell steadily while throughput scaled across all synthetic segments.",
+              emphasis: "accent",
+            },
+          },
+          {
+            id: "flow-composition",
+            title: "流转与结构 · Flow & Mix",
+            intro: "Bespoke Sankey flow and Marimekko composition plates.",
+            charts: [sankeyEx.spec, marimekkoEx.spec],
+          },
+          {
+            id: "duplicate-id-guard",
+            title: "重复图版 · Duplicate ID Guard",
+            intro: "Intentional duplicate ChartSpec verifying zero XML ID collisions across variants.",
+            charts: [lineEx.spec],
+          },
+        ],
+        footer: {
+          source: "PressPlot synthetic QA fixture",
+          note: "Zero internal business data",
+        },
+      });
+      htmlFixtures.set("report-v020", reportRes.html);
     }
   }
 
@@ -842,7 +1404,8 @@ async function main() {
 
     // Interactive HTML hover verification (bespoke P1 regression check)
     const htmlFailures = [];
-    for (const [ct] of htmlFixtures.entries()) {
+    for (const ct of htmlFixtureTypes) {
+      if (!htmlFixtures.has(ct)) continue;
       const hp = await createPageClient(cdp);
       const hr = await auditInteractiveHtml(cdp, hp.sessionId, baseUrl, ct);
       if (!hr.ok || hr.errors.length > 0 || hr.cspViolations.length > 0) {
@@ -854,6 +1417,25 @@ async function main() {
       }
     }
 
+    // Multi-chart report QA (4-plate bilingual editorial report, pair theme, tabs, print media)
+    let reportQa = null;
+    const reportFailures = [];
+    if (htmlFixtures.has("report-v020")) {
+      const rp = await createPageClient(cdp);
+      reportQa = await auditMultiChartReport(cdp, rp.sessionId, baseUrl);
+      if (!reportQa.ok || reportQa.errors.length > 0 || reportQa.cspViolations.length > 0) {
+        reportFailures.push(reportQa);
+        console.log(`\nFAIL multi-chart report QA: ${JSON.stringify(reportQa, null, 2)}`);
+      } else {
+        console.log(
+          `\nPASS multi-chart report QA: variants=${reportQa.svgVariantsChecked}, texts=${reportQa.totalReportTexts}, ` +
+            `dupIds=0, tabClick=${reportQa.tabClickOk}, arrowRight=${reportQa.arrowKeyOk}, expandAll=${reportQa.expandOk}, ` +
+            `themeSwitch=${reportQa.themeSwitchOk}, hoveredPlates=${reportQa.hoverResults.length}, printAllVisible=${reportQa.printCheck.allVisible}, ` +
+            `consoleErrors=0, cspViolations=0`,
+        );
+      }
+    }
+
     // Playground audit
     const pg = await createPageClient(cdp);
     const pgReport = await auditPlayground(cdp, pg.sessionId, baseUrl);
@@ -862,10 +1444,26 @@ async function main() {
         `failures=${pgReport.failures.length}, consoleErrors=${pgReport.errors.length}, cspViolations=${pgReport.cspViolations.length}`,
     );
 
+    // Playground Report Mode audit (tests iframe sandbox + parent CSP interaction!)
+    const pgRepPage = await createPageClient(cdp);
+    const pgRepReport = await auditPlaygroundReportMode(cdp, pgRepPage.sessionId, pgRepPage.targetId, baseUrl);
+    if (!pgRepReport.ok) {
+      console.log(`\nFAIL Playground Report Mode audit: ${JSON.stringify(pgRepReport, null, 2)}`);
+    } else {
+      console.log(
+        `PASS Playground Report Mode audit: srcdoc=${pgRepReport.usesSrcdoc}, blobSrc=${pgRepReport.usesBlobSrc}, sandbox="${pgRepReport.sandboxAttr}", ` +
+          `svgs=${pgRepReport.svgCount}, tabs=${pgRepReport.tabCount}, tabSwitch=${pgRepReport.tabSwitchOk}, ` +
+          `themeSwitch=${pgRepReport.themeSwitchOk}, tooltip=${pgRepReport.tooltipOk}, ` +
+          `consoleErrors=${pgRepReport.errors.length}, cspViolations=${pgRepReport.cspViolations.length}`,
+      );
+    }
+
     const hasError =
       svgFailures.length > 0 ||
       consoleErrors.length > 0 ||
       htmlFailures.length > 0 ||
+      reportFailures.length > 0 ||
+      !pgRepReport.ok ||
       pgReport.failures.length > 0 ||
       pgReport.errors.length > 0 ||
       pgReport.cspViolations.length > 0;

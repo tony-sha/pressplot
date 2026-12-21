@@ -140,6 +140,19 @@ describe("PressPlot Wave-0 frozen type contracts", () => {
       version: "0.1.0",
       renderChart: () => mockResult,
       renderFromCsv: () => mockResult,
+      renderReport: () => ({
+        html: "<!DOCTYPE html>",
+        bytes: 15,
+        theme: "editorial",
+        chartCount: 0,
+        lintSummary: {
+          averageScore: 100,
+          minScore: 100,
+          errors: 0,
+          warnings: 0,
+          charts: [],
+        },
+      }),
       parseCsv: () => ({
         headers: [],
         rows: [],

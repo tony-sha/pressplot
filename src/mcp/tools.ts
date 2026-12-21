@@ -669,12 +669,6 @@ export function executeMcpTool(
         if (!isObject(args.spec)) {
           return errorResult("VALIDATION_ERROR", "Missing required object argument: spec.");
         }
-        if (typeof core.renderReport !== "function") {
-          return errorResult(
-            "INTERNAL_ERROR",
-            "Report rendering (renderReport) is not available in this PressPlotCore build.",
-          );
-        }
         const theme = parseOptionalEnum(args.theme, THEME_IDS, "theme");
         const layout = parseOptionalEnum(args.layout, REPORT_LAYOUTS, "layout");
         const themeSwitch = parseOptionalEnum(

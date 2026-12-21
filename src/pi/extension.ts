@@ -523,12 +523,6 @@ export function createPressPlotPiExtension(
             return errResult("VALIDATION_ERROR", "Missing required object parameter: spec.");
           }
           const resolved = await getCore();
-          if (typeof resolved.renderReport !== "function") {
-            return errResult(
-              "INTERNAL_ERROR",
-              "Report rendering (renderReport) is not available in this PressPlotCore build.",
-            );
-          }
 
           const theme = parseOptionalEnum(params.theme, THEME_IDS, "theme");
           const layout = parseOptionalEnum(params.layout, REPORT_LAYOUTS, "layout");

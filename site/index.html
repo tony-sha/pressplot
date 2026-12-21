@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- script-src hash pins the exact deterministic renderReport() runtime inside the sandboxed srcdoc iframe (no 'unsafe-inline') -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';"
+      content="default-src 'none'; script-src 'self' 'sha256-ORbl8dmLZwjHQH7Z9Dvc684DOcVpyvxV1J7xok3Adz8='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';"
     />
     <meta
       name="description"

@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { STRICT_HTML_CSP } from "../src/render/html-shared.js";
 import { renderReport } from "../src/render/report.js";
@@ -190,5 +193,40 @@ describe("renderReport() XSS, CSP & external-resource security hardening", () =>
     // Only the 2 legitimate </script> closing tags exist (JSON block + inline controller)
     const scriptCloseCount = (res.html.match(/<\/script>/gi) ?? []).length;
     expect(scriptCloseCount).toBe(2);
+  });
+
+  it("keeps site/index.html CSP script-src SHA-256 hash pinned to renderReport()'s exact inline script", () => {
+    const res = renderReport({
+      theme: "editorial",
+      themeSwitch: "pair",
+      layout: "tabs",
+      title: "CSP Hash Pin Check",
+      sections: [
+        {
+          id: "s1",
+          title: "Section 1",
+          charts: [
+            {
+              type: "bar",
+              title: "Bar",
+              x: "k",
+              y: "v",
+              data: [{ k: "A", v: 10 }],
+            },
+          ],
+        },
+      ],
+    });
+    const jsMatches = [...res.html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+    expect(jsMatches).toHaveLength(1);
+    const hash = crypto
+      .createHash("sha256")
+      .update(jsMatches[0]![1]!, "utf8")
+      .digest("base64");
+    const siteHtml = fs.readFileSync(path.resolve("site/index.html"), "utf8");
+    const cspMatch = siteHtml.match(/http-equiv="Content-Security-Policy"[\s\S]*?content="([^"]+)"/i);
+    expect(cspMatch).not.toBeNull();
+    expect(cspMatch![1]).toContain(`'sha256-${hash}'`);
+    expect(cspMatch![1]).not.toMatch(/script-src[^;]*'unsafe-inline'/);
   });
 });
