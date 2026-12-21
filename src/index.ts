@@ -14,7 +14,7 @@ import {
   listExamples,
   renderSlopBeforeExample,
 } from "./examples/index.js";
-import { renderChart } from "./render/index.js";
+import { renderChart, renderReport } from "./render/index.js";
 
 export const VERSION = "0.1.1";
 
@@ -79,6 +79,7 @@ export const pressPlotCore: PressPlotCore = {
   version: VERSION,
   renderChart,
   renderFromCsv,
+  renderReport,
   parseCsv,
   lintChart,
   recommendChart,
@@ -90,6 +91,7 @@ export const pressPlotCore: PressPlotCore = {
 
 export {
   renderChart,
+  renderReport,
   parseCsv,
   lintChart,
   recommendChart,
