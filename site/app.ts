@@ -2,12 +2,17 @@ import type {
   ChartSpec,
   PressPlotCore,
   RenderResult,
+  ReportLayoutMode,
+  ReportResult,
+  ReportSpec,
+  ReportThemeSwitchMode,
   ThemeId,
 } from "../src/types/index.js";
 import { THEME_IDS } from "../src/types/index.js";
 import {
   CSV_AUTO_SAMPLE,
   PRESETS,
+  REPORT_PRESET,
   THEME_CATALOG,
   type PresetEntry,
 } from "./presets.js";
@@ -15,6 +20,7 @@ import {
 type UiLang = "en" | "zh";
 type CanvasMode = "light" | "dark";
 type EditorTab = "json" | "csv";
+type WorkbenchMode = "single" | "report";
 
 interface BundleNamespace {
   pressPlotCore?: PressPlotCore;
@@ -23,6 +29,7 @@ interface BundleNamespace {
   version?: string;
   renderChart?: PressPlotCore["renderChart"];
   renderFromCsv?: PressPlotCore["renderFromCsv"];
+  renderReport?: PressPlotCore["renderReport"];
   parseCsv?: PressPlotCore["parseCsv"];
   lintChart?: PressPlotCore["lintChart"];
   recommendChart?: PressPlotCore["recommendChart"];
@@ -57,6 +64,22 @@ const I18N: Record<UiLang, Record<string, string>> = {
     playTitle: "Zero-backend live playground",
     canvasLight: "GitHub Light #FFFFFF",
     canvasDark: "GitHub Dark #0D1117",
+    modeSingle: "Single Chart",
+    modeReport: "Report Mode",
+    reportLayoutLabel: "Layout",
+    reportLayoutTabs: "Tabs",
+    reportLayoutScroll: "Scroll",
+    reportSwitchLabel: "Theme Switch",
+    reportSwitchPair: "Pair",
+    reportSwitchNone: "Single",
+    actDownloadReportHtml: "Download Report HTML",
+    actCopyReportJson: "Copy Report JSON",
+    reportPresetBadge: "Bilingual 3-Plate Report (line · sankey · marimekko)",
+    reportStandbyTitle: "Multi-chart report preview standby",
+    reportStandbyBody:
+      "This preview activates automatically once renderReport() is included in ./pressplot.bundle.js. You can copy the synthetic bilingual ReportSpec JSON now.",
+    reportReady: "report ready",
+    reportUnavailable: "renderReport() pending in bundle",
     presetLabel: "Chart preset (17 types + CJK)",
     themeLabel: "Art-directed system (9 + auto)",
     actDownloadSvg: "Download SVG",
@@ -80,10 +103,10 @@ const I18N: Record<UiLang, Record<string, string>> = {
       "Render JSON specs or CSV files straight to deterministic SVG or interactive HTML.",
     qcMcpTitle: "MCP Server (Claude / Cursor / Codex)",
     qcMcpDesc:
-      "Dual-framing stdio MCP server with 6 tools and fail-closed --output-dir write sandbox.",
+      "Dual-framing stdio MCP server with 7 tools (including pressplot_report) and fail-closed --output-dir write sandbox.",
     qcPiTitle: "Pi Coding Agent",
     qcPiDesc:
-      "Native extension registering 4 compact tools plus slash commands /pressplot-themes and /pressplot-lint.",
+      "Native extension registering 5 compact tools (including sandboxed pressplot_report) plus slash commands /pressplot-themes and /pressplot-lint.",
     qcSkillTitle: "Universal Agent Skill",
     qcSkillDesc:
       "Ships skills/pressplot/SKILL.md for Claude Code, Codex, Cursor, and Pi workflows.",
@@ -125,6 +148,22 @@ const I18N: Record<UiLang, Record<string, string>> = {
     playTitle: "零后端浏览器实时演练场",
     canvasLight: "GitHub 浅色 #FFFFFF",
     canvasDark: "GitHub 深色 #0D1117",
+    modeSingle: "单图编辑",
+    modeReport: "多图报告预览",
+    reportLayoutLabel: "版式",
+    reportLayoutTabs: "分栏标签",
+    reportLayoutScroll: "连续长文",
+    reportSwitchLabel: "主题切换",
+    reportSwitchPair: "深浅配对",
+    reportSwitchNone: "单主题",
+    actDownloadReportHtml: "下载报告 HTML",
+    actCopyReportJson: "复制报告 JSON",
+    reportPresetBadge: "中英双语 3 图出版报告（line · sankey · marimekko）",
+    reportStandbyTitle: "多图报告预览待命",
+    reportStandbyBody:
+      "当 ./pressplot.bundle.js 包含 renderReport() 时将自动激活实时安全预览；你现在即可复制完整的合成双语 ReportSpec JSON。",
+    reportReady: "报告已生成",
+    reportUnavailable: "引擎包暂未包含 renderReport()",
     presetLabel: "图表预设（17 类全覆盖 + 中英混排）",
     themeLabel: "艺术设计体系（9 套 + 自适应暗色）",
     actDownloadSvg: "下载 SVG",
@@ -146,9 +185,9 @@ const I18N: Record<UiLang, Record<string, string>> = {
     qcCliTitle: "CLI（免安装即用）",
     qcCliDesc: "将 JSON 规格或 CSV 直接渲染为确定性 SVG 或自包含交互 HTML。",
     qcMcpTitle: "MCP Server（Claude / Cursor / Codex）",
-    qcMcpDesc: "双帧协议 stdio MCP 服务，提供 6 个工具与默认关闭写盘的沙箱。",
+    qcMcpDesc: "双帧协议 stdio MCP 服务，提供 7 个工具（含 pressplot_report）与默认关闭写盘的沙箱。",
     qcPiTitle: "Pi Coding Agent",
-    qcPiDesc: "原生扩展注册 4 个精简工具及 /pressplot-themes、/pressplot-lint 命令。",
+    qcPiDesc: "原生扩展注册 5 个精简工具（含沙箱 pressplot_report）及 /pressplot-themes、/pressplot-lint 命令。",
     qcSkillTitle: "通用 Agent Skill",
     qcSkillDesc: "内置 skills/pressplot/SKILL.md，适配 Claude Code、Codex、Cursor 与 Pi。",
     btnCopy: "复制",
@@ -187,25 +226,33 @@ const FORBIDDEN_SVG_TAGS = new Set([
 interface AppState {
   lang: UiLang;
   canvas: CanvasMode;
+  mode: WorkbenchMode;
   tab: EditorTab;
   presetId: string;
   themeId: ThemeId;
+  reportLayout: ReportLayoutMode;
+  reportThemeSwitch: ReportThemeSwitchMode;
   core: PressPlotCore | null;
   lastSpec: ChartSpec | null;
   lastResult: RenderResult | null;
   lastHtml: string | null;
+  lastReportResult: ReportResult | null;
 }
 
 const state: AppState = {
   lang: "en",
   canvas: "light",
+  mode: "single",
   tab: "json",
   presetId: PRESETS[0]?.id ?? "focal-bubble",
   themeId: PRESETS[0]?.defaultTheme ?? "editorial",
+  reportLayout: "tabs",
+  reportThemeSwitch: "pair",
   core: null,
   lastSpec: null,
   lastResult: null,
   lastHtml: null,
+  lastReportResult: null,
 };
 
 let renderTimer: number | null = null;
@@ -311,6 +358,7 @@ function extractCore(mod: BundleNamespace): PressPlotCore | null {
       version: typeof mod.version === "string" ? mod.version : "0.1.1",
       renderChart: mod.renderChart,
       renderFromCsv: mod.renderFromCsv,
+      ...(typeof mod.renderReport === "function" ? { renderReport: mod.renderReport } : {}),
       parseCsv: mod.parseCsv,
       lintChart: mod.lintChart,
       recommendChart: mod.recommendChart,
@@ -731,6 +779,105 @@ function applyLanguage(lang: UiLang): void {
       `${state.presetId} · ${state.themeId} · ${t("engineReady")}`;
   }
   renderLinter(state.lastResult);
+  if (state.mode === "report") {
+    renderReportPreview();
+  }
+}
+
+function buildActiveReportSpec(): ReportSpec {
+  return {
+    ...REPORT_PRESET,
+    theme: state.themeId,
+    layout: state.reportLayout,
+    themeSwitch: state.reportThemeSwitch,
+  };
+}
+
+function renderReportPreview(): void {
+  const frame = el<HTMLIFrameElement>("report-preview-frame");
+  const standby = el<HTMLDivElement>("report-standby");
+  const meta = el<HTMLSpanElement>("report-meta");
+  const downloadBtn = el<HTMLButtonElement>("btn-download-report-html");
+
+  frame.setAttribute("sandbox", "allow-scripts allow-downloads");
+
+  if (!state.core || typeof state.core.renderReport !== "function") {
+    state.lastReportResult = null;
+    frame.srcdoc = "";
+    frame.classList.add("is-hidden");
+    standby.classList.remove("is-hidden");
+    downloadBtn.disabled = true;
+    meta.textContent = t("reportUnavailable");
+    return;
+  }
+
+  try {
+    const spec = buildActiveReportSpec();
+    const result = state.core.renderReport(spec);
+    state.lastReportResult = result;
+    standby.classList.add("is-hidden");
+    frame.classList.remove("is-hidden");
+    frame.srcdoc = result.html;
+    downloadBtn.disabled = false;
+    meta.textContent =
+      `${result.chartCount} plates · ${result.theme} · avg ${result.lintSummary.averageScore}/100 · ${(result.bytes / 1024).toFixed(1)} KiB · ${t("reportReady")}`;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    state.lastReportResult = null;
+    frame.srcdoc = "";
+    frame.classList.add("is-hidden");
+    standby.classList.remove("is-hidden");
+    downloadBtn.disabled = true;
+    meta.textContent = `${t("renderFailed")}: ${msg}`;
+  }
+}
+
+function applyWorkbenchMode(mode: WorkbenchMode): void {
+  state.mode = mode;
+  const isReport = mode === "report";
+  const singleBtn = el<HTMLButtonElement>("mode-single");
+  const reportBtn = el<HTMLButtonElement>("mode-report");
+  const singleBox = el<HTMLDivElement>("single-workbench");
+  const reportStage = el<HTMLDivElement>("report-stage");
+  const canvasGroup = el<HTMLDivElement>("canvas-mode-group");
+
+  singleBtn.classList.toggle("is-active", !isReport);
+  singleBtn.setAttribute("aria-pressed", String(!isReport));
+  reportBtn.classList.toggle("is-active", isReport);
+  reportBtn.setAttribute("aria-pressed", String(isReport));
+  singleBox.classList.toggle("is-hidden", isReport);
+  reportStage.classList.toggle("is-hidden", !isReport);
+  canvasGroup.classList.toggle("is-hidden", isReport);
+
+  if (isReport) {
+    renderReportPreview();
+  }
+}
+
+function applyReportLayout(layout: ReportLayoutMode): void {
+  state.reportLayout = layout;
+  const tabsBtn = el<HTMLButtonElement>("report-layout-tabs");
+  const scrollBtn = el<HTMLButtonElement>("report-layout-scroll");
+  tabsBtn.classList.toggle("is-active", layout === "tabs");
+  tabsBtn.setAttribute("aria-pressed", String(layout === "tabs"));
+  scrollBtn.classList.toggle("is-active", layout === "scroll");
+  scrollBtn.setAttribute("aria-pressed", String(layout === "scroll"));
+  if (state.mode === "report") {
+    renderReportPreview();
+  }
+}
+
+function applyReportThemeSwitch(mode: ReportThemeSwitchMode): void {
+  state.reportThemeSwitch = mode;
+  const pairBtn = el<HTMLButtonElement>("report-switch-pair");
+  const noneBtn = el<HTMLButtonElement>("report-switch-none");
+  pairBtn.classList.toggle("is-active", mode === "pair");
+  pairBtn.setAttribute("aria-pressed", String(mode === "pair"));
+  noneBtn.classList.toggle("is-active", mode === "none");
+  noneBtn.setAttribute("aria-pressed", String(mode === "none"));
+  if (state.mode === "report") {
+    renderReportPreview();
+  }
 }
 
 function switchTab(tab: EditorTab): void {
@@ -938,6 +1085,39 @@ function bindEvents(): void {
   el<HTMLButtonElement>("canvas-dark").addEventListener("click", () =>
     applyCanvasMode("dark"),
   );
+
+  el<HTMLButtonElement>("mode-single").addEventListener("click", () =>
+    applyWorkbenchMode("single"),
+  );
+  el<HTMLButtonElement>("mode-report").addEventListener("click", () =>
+    applyWorkbenchMode("report"),
+  );
+  el<HTMLButtonElement>("report-layout-tabs").addEventListener("click", () =>
+    applyReportLayout("tabs"),
+  );
+  el<HTMLButtonElement>("report-layout-scroll").addEventListener("click", () =>
+    applyReportLayout("scroll"),
+  );
+  el<HTMLButtonElement>("report-switch-pair").addEventListener("click", () =>
+    applyReportThemeSwitch("pair"),
+  );
+  el<HTMLButtonElement>("report-switch-none").addEventListener("click", () =>
+    applyReportThemeSwitch("none"),
+  );
+  el<HTMLButtonElement>("btn-download-report-html").addEventListener("click", () => {
+    if (!state.lastReportResult) {
+      showToast(t("nothingToExport"));
+      return;
+    }
+    triggerDownload(
+      `pressplot-report-${state.lastReportResult.theme}.html`,
+      state.lastReportResult.html,
+      "text/html;charset=utf-8",
+    );
+  });
+  el<HTMLButtonElement>("btn-copy-report-json").addEventListener("click", () => {
+    void copyText(JSON.stringify(buildActiveReportSpec(), null, 2));
+  });
 
   el<HTMLButtonElement>("tab-json").addEventListener("click", () =>
     switchTab("json"),

@@ -214,6 +214,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
         "pressplot_from_data",
         "pressplot_recommend",
         "pressplot_render",
+        "pressplot_report",
         "pressplot_themes",
       ]);
 
@@ -274,6 +275,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
       "pressplot_from_data",
       "pressplot_recommend",
       "pressplot_render",
+      "pressplot_report",
     ]);
     expect([...commands.keys()].sort()).toEqual([
       "pressplot-lint",

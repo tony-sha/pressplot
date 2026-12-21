@@ -17,6 +17,8 @@ import type {
   LintReport,
   PressPlotCore,
   RenderResult,
+  ReportResult,
+  ReportSpec,
   ThemeMeta,
   ThemeTokens,
 } from "../src/types/index.js";
@@ -35,7 +37,7 @@ afterEach(() => {
   }
 });
 
-function createTestCore(svgOverride?: string): PressPlotCore {
+function createTestCore(svgOverride?: string, reportOverride?: Partial<ReportResult>): PressPlotCore {
   const lint: LintReport = {
     score: 96,
     passed: true,
@@ -191,6 +193,34 @@ function createTestCore(svgOverride?: string): PressPlotCore {
     getTheme: () => themeTokens,
     listExamples: () => examples,
     getExample: (id) => examples.find((e) => e.id === id),
+    renderReport: (spec: ReportSpec): ReportResult => {
+      const chartCount = spec.sections.reduce((acc, s) => acc + s.charts.length, 0);
+      const html =
+        reportOverride?.html ??
+        `<!doctype html><html data-theme="${spec.theme ?? "editorial"}"><title>${spec.title}</title></html>`;
+      return {
+        html,
+        bytes: Buffer.byteLength(html, "utf8"),
+        theme: (spec.theme && spec.theme !== "auto" ? spec.theme : "editorial") as ThemeTokens["id"],
+        chartCount,
+        lintSummary: {
+          averageScore: 96,
+          minScore: 96,
+          errors: 0,
+          warnings: 0,
+          charts: spec.sections.flatMap((s, si) =>
+            s.charts.map((c, ci) => ({
+              sectionIndex: si,
+              chartIndex: ci,
+              title: c.title,
+              score: 96,
+              findings: [],
+            })),
+          ),
+        },
+        ...reportOverride,
+      };
+    },
   };
 }
 
@@ -372,8 +402,8 @@ describe("StdioTransport dual-framing UTF-8", () => {
   });
 });
 
-describe("PressPlot MCP server & 6 curated tools", () => {
-  it("negotiates protocol version, lists 6 annotated tools, and suppresses notification replies", async () => {
+describe("PressPlot MCP server & 7 curated tools", () => {
+  it("negotiates protocol version, lists 7 annotated tools, and suppresses notification replies", async () => {
     const input = new PassThrough();
     const output = new PassThrough();
     const outChunks: Buffer[] = [];
@@ -407,7 +437,7 @@ describe("PressPlot MCP server & 6 curated tools", () => {
     expect((responses[0]?.result as { protocolVersion: string }).protocolVersion).toBe("2024-11-05");
 
     const listed = (responses[2]?.result as { tools: typeof PRESSPLOT_MCP_TOOLS }).tools;
-    expect(listed).toHaveLength(6);
+    expect(listed).toHaveLength(7);
     expect(listed.map((t) => t.name)).toEqual([
       "pressplot_render",
       "pressplot_from_data",
@@ -415,7 +445,9 @@ describe("PressPlot MCP server & 6 curated tools", () => {
       "pressplot_recommend",
       "pressplot_themes",
       "pressplot_examples",
+      "pressplot_report",
     ]);
+    expect(listed[6]?.annotations.readOnlyHint).toBe(false);
     for (const tool of listed) {
       expect(tool.inputSchema).toBeDefined();
       expect(typeof tool.annotations.readOnlyHint).toBe("boolean");
@@ -556,5 +588,162 @@ describe("PressPlot MCP server & 6 curated tools", () => {
     expect(
       JSON.parse((singleExample?.result as { content: { text: string }[] }).content[0]!.text).example.spec.type,
     ).toBe("chord");
+  });
+
+  it("enforces WRITE_DISABLED, .html-only sandbox, overwrite:false, and traversal checks on pressplot_report", async () => {
+    const sampleSpec: ReportSpec = {
+      title: "Synthetic Brief",
+      sections: [{ title: "S1", charts: [{ type: "line", title: "L", data: [{ x: "1", y: 2 }] }] }],
+    };
+
+    const disabledServer = createPressPlotMcpServer(createTestCore());
+    const disabledResp = await disabledServer.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "reports/q2.html" },
+      },
+    });
+    const disabledRes = disabledResp?.result as { content: { text: string }[]; isError?: boolean };
+    expect(disabledRes.isError).toBe(true);
+    expect(JSON.parse(disabledRes.content[0]!.text).error.code).toBe("WRITE_DISABLED");
+
+    const outDir = makeTmpDir();
+    const server = createPressPlotMcpServer(createTestCore(), { outputDir: outDir });
+
+    // Non-.html rejected
+    const svgResp = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "reports/q2.svg" },
+      },
+    });
+    expect(JSON.parse((svgResp?.result as { content: { text: string }[] }).content[0]!.text).error.code).toBe(
+      "SANDBOX_VIOLATION",
+    );
+
+    // Traversal rejected
+    const travResp = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "../escape.html" },
+      },
+    });
+    expect(JSON.parse((travResp?.result as { content: { text: string }[] }).content[0]!.text).error.code).toBe(
+      "SANDBOX_VIOLATION",
+    );
+
+    // First write succeeds with compact metadata
+    const okResp = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "reports/q2.html" },
+      },
+    });
+    const okRes = okResp?.result as { content: { text: string }[]; isError?: boolean };
+    expect(okRes.isError).toBeUndefined();
+    const okPayload = JSON.parse(okRes.content[0]!.text) as Record<string, unknown>;
+    expect(okPayload.outputPath).toBe("reports/q2.html");
+    expect(okPayload.chartCount).toBe(1);
+    expect(okPayload.html).toBeUndefined();
+    expect(fs.existsSync(path.join(outDir, "reports/q2.html"))).toBe(true);
+
+    // Second write without overwrite:true fails with FILE_EXISTS
+    const dupResp = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "reports/q2.html" },
+      },
+    });
+    expect(JSON.parse((dupResp?.result as { content: { text: string }[] }).content[0]!.text).error.code).toBe(
+      "FILE_EXISTS",
+    );
+  });
+
+  it("emits sizeWarning on large inline pressplot_report HTML and compacts verbose findings over 18 KiB", async () => {
+    const sampleSpec: ReportSpec = {
+      title: "Large Brief",
+      sections: [{ title: "S1", charts: [{ type: "line", title: "L", data: [{ x: "1", y: 2 }] }] }],
+    };
+
+    // Inline > 18 KiB -> sizeWarning
+    const bigHtml = `<!doctype html><html><body>${"x".repeat(INLINE_SIZE_WARNING_BYTES + 1000)}</body></html>`;
+    const inlineServer = createPressPlotMcpServer(createTestCore(undefined, { html: bigHtml }));
+    const inlineResp = await inlineServer.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "pressplot_report", arguments: { spec: sampleSpec } },
+    });
+    const inlinePayload = JSON.parse(
+      (inlineResp?.result as { content: { text: string }[] }).content[0]!.text,
+    ) as Record<string, unknown>;
+    expect(typeof inlinePayload.sizeWarning).toBe("string");
+    expect(String(inlinePayload.sizeWarning)).toContain("18 KiB");
+    expect(String(inlinePayload.sizeWarning)).toContain("--output-dir");
+
+    // Written metadata with huge findings (> 18 KiB) -> compacted to counts
+    const outDir = makeTmpDir();
+    const verboseFindings = Array.from({ length: 120 }, (_, i) => ({
+      ruleId: `verbose-rule-${i}`,
+      severity: i % 3 === 0 ? ("warning" as const) : ("info" as const),
+      message: "V".repeat(180),
+    }));
+    const verboseServer = createPressPlotMcpServer(
+      createTestCore(undefined, {
+        html: "<!doctype html><html></html>",
+        lintSummary: {
+          averageScore: 80,
+          minScore: 80,
+          errors: 0,
+          warnings: 40,
+          charts: [
+            {
+              sectionIndex: 0,
+              chartIndex: 0,
+              title: "Verbose Plate",
+              score: 80,
+              findings: verboseFindings,
+            },
+          ],
+        },
+      }),
+      { outputDir: outDir },
+    );
+    const compactResp = await verboseServer.handleMessage({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "pressplot_report",
+        arguments: { spec: sampleSpec, outputPath: "verbose.html" },
+      },
+    });
+    const compactText = (compactResp?.result as { content: { text: string }[] }).content[0]!.text;
+    expect(Buffer.byteLength(compactText, "utf8")).toBeLessThan(INLINE_SIZE_WARNING_BYTES);
+    const compactPayload = JSON.parse(compactText) as {
+      lintCompacted: boolean;
+      lintSummary: { charts: Array<{ findingCount: number; warningCount: number; infoCount: number }> };
+    };
+    expect(compactPayload.lintCompacted).toBe(true);
+    expect(compactPayload.lintSummary.charts[0]).toMatchObject({
+      findingCount: 120,
+      warningCount: 40,
+      infoCount: 80,
+    });
   });
 });

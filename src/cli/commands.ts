@@ -6,6 +6,9 @@ import type {
   ChartType,
   ConcreteThemeId,
   RenderFormat,
+  ReportLayoutMode,
+  ReportSpec,
+  ReportThemeSwitchMode,
   ThemeId,
 } from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
@@ -18,11 +21,15 @@ import {
 } from "./args.js";
 
 export const MAX_CLI_INPUT_BYTES = 2 * 1024 * 1024; // 2 MiB
+export const MAX_CLI_REPORT_INPUT_BYTES = 4 * 1024 * 1024; // 4 MiB
+
+const REPORT_LAYOUTS: readonly ReportLayoutMode[] = ["tabs", "scroll"];
+const REPORT_THEME_SWITCHES: readonly ReportThemeSwitchMode[] = ["pair", "none", "all"];
 
 export interface CliIO {
   stdout(text: string): void;
   stderr(text: string): void;
-  readStdin(): Promise<Buffer>;
+  readStdin(maxBytes?: number): Promise<Buffer>;
   stdinStream?: NodeJS.ReadableStream;
   stdoutStream?: NodeJS.WritableStream;
   waitForMcpClose?: boolean;
@@ -36,6 +43,7 @@ const HELP_TEXT = `pressplot — zero-dependency publication-grade chart & bespo
 
 Usage:
   pressplot render [input|-] [-o file] [--theme <id>] [--format svg|html] [--width N] [--height N] [--adaptive] [--strict]
+  pressplot report [input|-] [-o report.html] [--theme <id>] [--layout tabs|scroll] [--theme-switch pair|none|all] [--strict]
   pressplot from-csv [input|-] --type <type|auto> [--x <col>] [--y <col>] [--delimiter ,|tab|;] [--series <col>] [--y-start <col>] [--title <str>] [--subtitle <str>] [--source <str>] [--theme <id>] [-o file]
   pressplot lint [input|-] [--json]
   pressplot themes [--json]
@@ -45,6 +53,11 @@ Usage:
   pressplot --help
 `;
 
+function formatByteLimit(bytes: number): string {
+  const mib = bytes / (1024 * 1024);
+  return Number.isInteger(mib) ? `${mib} MiB` : `${bytes} bytes`;
+}
+
 function defaultIO(): CliIO {
   return {
     stdout: (text) => {
@@ -53,19 +66,19 @@ function defaultIO(): CliIO {
     stderr: (text) => {
       process.stderr.write(text);
     },
-    readStdin: () =>
+    readStdin: (maxBytes: number = MAX_CLI_INPUT_BYTES) =>
       new Promise<Buffer>((resolve, reject) => {
         const chunks: Buffer[] = [];
         let total = 0;
         const onData = (chunk: Buffer | string) => {
           const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
           total += buf.length;
-          if (total > MAX_CLI_INPUT_BYTES) {
+          if (total > maxBytes) {
             cleanup();
             reject(
               new PressPlotError(
                 "PAYLOAD_TOO_LARGE",
-                `Input exceeds maximum allowed size of ${MAX_CLI_INPUT_BYTES} bytes (2 MiB).`,
+                `Input exceeds maximum allowed size of ${maxBytes} bytes (${formatByteLimit(maxBytes)}).`,
               ),
             );
             return;
@@ -95,36 +108,40 @@ function defaultIO(): CliIO {
   };
 }
 
-async function readInputText(inputArg: string | undefined, io: CliIO): Promise<string> {
+async function readInputText(
+  inputArg: string | undefined,
+  io: CliIO,
+  maxBytes: number = MAX_CLI_INPUT_BYTES,
+): Promise<string> {
   if (!inputArg || inputArg === "-") {
-    const buf = await io.readStdin();
-    if (buf.byteLength > MAX_CLI_INPUT_BYTES) {
+    const buf = await io.readStdin(maxBytes);
+    if (buf.byteLength > maxBytes) {
       throw new PressPlotError(
         "PAYLOAD_TOO_LARGE",
-        `Input exceeds maximum allowed size of ${MAX_CLI_INPUT_BYTES} bytes (2 MiB).`,
+        `Input exceeds maximum allowed size of ${maxBytes} bytes (${formatByteLimit(maxBytes)}).`,
       );
     }
     return buf.toString("utf8");
   }
 
   const stat = fs.statSync(inputArg);
-  if (stat.size > MAX_CLI_INPUT_BYTES) {
+  if (stat.size > maxBytes) {
     throw new PressPlotError(
       "PAYLOAD_TOO_LARGE",
-      `Input file "${inputArg}" is ${stat.size} bytes, exceeding the 2 MiB (${MAX_CLI_INPUT_BYTES} bytes) limit.`,
+      `Input file "${inputArg}" is ${stat.size} bytes, exceeding the ${formatByteLimit(maxBytes)} (${maxBytes} bytes) limit.`,
     );
   }
   const buf = fs.readFileSync(inputArg);
-  if (buf.byteLength > MAX_CLI_INPUT_BYTES) {
+  if (buf.byteLength > maxBytes) {
     throw new PressPlotError(
       "PAYLOAD_TOO_LARGE",
-      `Input file "${inputArg}" exceeds the 2 MiB (${MAX_CLI_INPUT_BYTES} bytes) limit.`,
+      `Input file "${inputArg}" exceeds the ${formatByteLimit(maxBytes)} (${maxBytes} bytes) limit.`,
     );
   }
   return buf.toString("utf8");
 }
 
-function parseSpecJson(text: string): ChartSpec {
+function parseJsonObject<T>(text: string, label: string): T {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -136,9 +153,33 @@ function parseSpecJson(text: string): ChartSpec {
     );
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new PressPlotError("VALIDATION_ERROR", "ChartSpec JSON must be an object.");
+    throw new PressPlotError("VALIDATION_ERROR", `${label} JSON must be an object.`);
   }
-  return parsed as ChartSpec;
+  return parsed as T;
+}
+
+function parseSpecJson(text: string): ChartSpec {
+  return parseJsonObject<ChartSpec>(text, "ChartSpec");
+}
+
+function parseReportSpecJson(text: string): ReportSpec {
+  return parseJsonObject<ReportSpec>(text, "ReportSpec");
+}
+
+function parseEnumFlag<T extends string>(
+  raw: string | undefined,
+  allowed: readonly T[],
+  flagName: string,
+): T | undefined {
+  if (raw === undefined) return undefined;
+  if (!(allowed as readonly string[]).includes(raw)) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `Invalid --${flagName} "${raw}". Expected one of: ${allowed.join(", ")}.`,
+      { field: flagName },
+    );
+  }
+  return raw as T;
 }
 
 function parseThemeFlag(raw: string | undefined): ThemeId | undefined {
@@ -265,6 +306,58 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             }
 
             writeOutput(result.content, outputFile, io);
+            return 0;
+          }
+
+          case "report": {
+            if (typeof core.renderReport !== "function") {
+              throw new Error(
+                "Report rendering (renderReport) is not available in this PressPlotCore build.",
+              );
+            }
+            const inputArg = parsed.positionals[0];
+            const raw = await readInputText(inputArg, io, MAX_CLI_REPORT_INPUT_BYTES);
+            const spec = parseReportSpecJson(raw);
+
+            const theme = parseThemeFlag(getStringFlag(parsed, "theme"));
+            const layout = parseEnumFlag(getStringFlag(parsed, "layout"), REPORT_LAYOUTS, "layout");
+            const themeSwitch = parseEnumFlag(
+              getStringFlag(parsed, "theme-switch"),
+              REPORT_THEME_SWITCHES,
+              "theme-switch",
+            );
+            const strict = getBoolFlag(parsed, "strict");
+            const outputFile = getStringFlag(parsed, "output");
+
+            const reportSpec: ReportSpec = {
+              ...spec,
+              ...(theme !== undefined ? { theme } : {}),
+              ...(layout !== undefined ? { layout } : {}),
+              ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+            };
+
+            const result = core.renderReport(reportSpec);
+
+            if (strict && result.lintSummary.errors > 0) {
+              for (const chartEntry of result.lintSummary.charts) {
+                for (const finding of chartEntry.findings) {
+                  io.stderr(
+                    `[S${chartEntry.sectionIndex + 1}C${chartEntry.chartIndex + 1}] [${finding.severity}] ${finding.ruleId}: ${finding.message}\n`,
+                  );
+                }
+              }
+              io.stderr(
+                `Report lint failed: ${result.lintSummary.errors} error(s), ${result.lintSummary.warnings} warning(s), avg score ${result.lintSummary.averageScore}/100.\n`,
+              );
+              return 2;
+            }
+
+            writeOutput(result.html, outputFile, io);
+            if (outputFile) {
+              io.stderr(
+                `Report written: ${result.chartCount} plate(s), avg score ${result.lintSummary.averageScore}/100, ${result.bytes} bytes -> ${outputFile}\n`,
+              );
+            }
             return 0;
           }
 
