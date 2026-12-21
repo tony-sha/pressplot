@@ -1,6 +1,6 @@
 {
   "name": "pressplot",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "mcpName": "io.github.tony-sha/pressplot",
   "description": "Zero-dependency deterministic publication-grade chart & bespoke infographic engine for AI coding agents (17 chart types, 9 art-directed themes, CLI, MCP, Pi & Agent Skill).",
   "license": "MIT",

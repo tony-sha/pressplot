@@ -16,7 +16,7 @@ import {
 } from "./examples/index.js";
 import { renderChart, renderReport } from "./render/index.js";
 
-export const VERSION = "0.1.1";
+export const VERSION = "0.1.2";
 
 /**
  * Parses CSV/TSV/semicolon text and renders a PressPlot chart directly,

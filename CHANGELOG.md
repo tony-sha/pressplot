@@ -5,6 +5,22 @@ All notable changes to **PressPlot** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-22
+
+### Added
+- **Claude Code Native Plugin Marketplace & Progressive-Disclosure Skill**: Added `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` bundling both the Skill and MCP server (`/plugin marketplace add tony-sha/pressplot`). Upgraded `skills/pressplot/SKILL.md` with a concise chart-selection decision tree and added `skills/pressplot/references/chart-recipes.md` containing copy-paste minimal valid JSON recipes for all 17 chart types plus bilingual, percentage, and annotation anti-pitfall guidance.
+- **`kickerTransform?: "auto" | "uppercase" | "none"`**: `"auto"` uppercases only pure-ASCII editorial kickers without CJK/fullwidth characters or technical identifiers (`metric_group=14`, `24ms · p99`, `v0.1.2`).
+- **Skewed `Marimekko` tail grouping (`otherThreshold`, `otherLabel`)**: Merges `>= 2` non-highlighted tail columns below `otherThreshold` `(0, 0.5)` prior to `buildFrame(...)` so the automatic grouping note renders inside the SVG footer; pins the grouped column last, disambiguates existing `"Other"` / `"其他"` columns, and lays out narrow/colliding column names in a 2-row staggered bottom band (`bottomAxisHeight = 64`).
+
+### Fixed
+- **Joint callout collision avoidance (`line`, `area`, `bar`, `scatter`)**: Tightened annotation `viewBounds` strictly to `plotBox` so leftward callouts never invade left Y-axis ticks or titles; reserved right 1D PAV direct-label and elbow-leader boxes (`line`) and placed 2D point-label boxes (`scatter`) before placing callouts.
+- **`computeNiceScale` explicit bounds & strict `0..100` percentage contract**: Added `hasExplicitMin`, `hasExplicitMax`, `clampBounds`, and `resolvePercentClampBounds` across all 10 `computeNiceScale` call sites (`bar`, `line`, `area`, `scatter`, `dumbbell`, `waterfall`, `slope`, `sparkgrid` shared and local, `ridgeline`). Preserves `0..100` percentage-point semantics, fractional-point `[0, 1]` clamping, unclamped negative percentages, tight non-empty explicit bounds, `bar`'s `truncated-bar-baseline` warning, and `VALIDATION_ERROR` on inverted bounds.
+- **Theme-accurate header badge reservation, safe CJK orphan balance & serif stack**: Computed exact per-theme top-right badge geometry in `frame.ts`, aligned title wrapping `lineHeight` to `1.32`, added `includeSafetyMargin` to `measureText` and `balanceOrphan`/`hardMaxWidth` to `wrapText` respecting kinsoku (`NO_LINE_START`/`NO_LINE_END`), and added `"Source Han Serif SC"` and `"STSong"` to editorial/mincho/didone serif stacks.
+- **Horizontal `bar` / `dumbbell` bottom axis label clearance**: Reserved `bottomAxisHeight = 48` when `yAxis.label` is present (clearing `monocle`'s bottom gold rule) and rendered `xAxis.label` cleanly in vertical `dumbbell` mode.
+
+### Changed
+- Aligned `package.json`, `package-lock.json`, `server.json`, `.claude-plugin/*.json`, `VERSION`, Playground metadata, and E2E version checks to `0.1.2`.
+
 ## [0.1.1] - 2026-12-21
 
 ### Fixed
