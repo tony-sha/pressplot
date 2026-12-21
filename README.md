@@ -7,6 +7,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [Live Playground](https://tony-sha.github.io/pressplot/)
 
 [![npm version](https://img.shields.io/npm/v/pressplot.svg?color=b8292f)](https://www.npmjs.com/package/pressplot)
+[![Agent Skill on skills.sh](https://img.shields.io/badge/Agent_Skill-skills.sh-1a1918.svg)](https://skills.sh/tony-sha/pressplot/pressplot)
 [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-266a47.svg)](package.json)
 [![17 Charts x 9 Art Systems](https://img.shields.io/badge/charts-17%20%C3%97%209%20art%20systems-1a1918.svg)](#17-chart-types)
 [![CI](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml/badge.svg)](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml)
@@ -15,6 +16,15 @@
 </div>
 
 PressPlot turns flat JSON or CSV data into **8 core publication charts** and **9 bespoke infographics** across **9 art-directed design systems** — with zero runtime dependencies, zero headless browser, byte-for-byte determinism, and native entry points for **CLI**, **MCP**, **Agent Skills**, **Pi Coding Agent**, and a **zero-backend browser Playground**.
+
+```bash
+# Agent Skill (Claude Code / Codex / Cursor / Gemini CLI / Windsurf / Antigravity)
+npx skills add tony-sha/pressplot
+
+# Claude Code Plugin Marketplace: /plugin marketplace add tony-sha/pressplot && /plugin install pressplot@pressplot
+# Pi Coding Agent: pi install npm:pressplot
+# MCP Server: npx -y pressplot mcp
+```
 
 ---
 
