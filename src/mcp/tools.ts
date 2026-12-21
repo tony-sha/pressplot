@@ -1,7 +1,21 @@
+import path from "node:path";
 import type { PressPlotCore } from "../types/api.js";
-import type { ChartSpec, DataRow, RenderFormat, ThemeId } from "../types/index.js";
+import type {
+  ChartSpec,
+  DataRow,
+  RenderFormat,
+  ReportLayoutMode,
+  ReportLintSummary,
+  ReportResult,
+  ReportSpec,
+  ReportThemeSwitchMode,
+  ThemeId,
+} from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
 import type { WriteSandbox } from "./sandbox.js";
+
+const REPORT_LAYOUTS: readonly ReportLayoutMode[] = ["tabs", "scroll"];
+const REPORT_THEME_SWITCHES: readonly ReportThemeSwitchMode[] = ["pair", "none", "all"];
 
 /** Threshold below Pi 1.10.0 `limitMcpContent` 20 KiB cap to warn callers cleanly. */
 export const INLINE_SIZE_WARNING_BYTES = 18 * 1024;
@@ -240,6 +254,66 @@ export const PRESSPLOT_MCP_TOOLS: McpToolDefinition[] = [
     },
     annotations: READONLY_ANNOTATIONS,
   },
+  {
+    name: "pressplot_report",
+    description:
+      "Render a multi-chart PressPlot ReportSpec (1..12 sections, 1..24 plates, masthead, KPI strip, callouts, footer) to a self-contained publication HTML report with theme switching and print CSS.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["spec"],
+      properties: {
+        spec: {
+          type: "object",
+          description: "PressPlot ReportSpec with title and non-empty sections array.",
+          required: ["title", "sections"],
+          properties: {
+            schemaVersion: { type: "string", enum: ["1.0"] },
+            theme: { type: "string", enum: [...THEME_IDS] },
+            themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
+            layout: { type: "string", enum: ["tabs", "scroll"] },
+            kicker: { type: "string" },
+            title: { type: "string" },
+            subtitle: { type: "string" },
+            meta: { type: "array", items: { type: "object" } },
+            kpis: { type: "array", items: { type: "object" } },
+            sections: { type: "array", items: { type: "object" } },
+            footer: { type: "object" },
+          },
+        },
+        theme: {
+          type: "string",
+          enum: [...THEME_IDS],
+          description: "Optional theme override for the report.",
+        },
+        layout: {
+          type: "string",
+          enum: ["tabs", "scroll"],
+          description: "Report reading layout override ('tabs' or 'scroll').",
+        },
+        themeSwitch: {
+          type: "string",
+          enum: ["pair", "none", "all"],
+          description: "Pre-rendered theme variants ('pair' default, 'none', or 'all').",
+        },
+        outputPath: {
+          type: "string",
+          description:
+            "Optional relative .html path inside --output-dir. Requires the server to be started with --output-dir.",
+        },
+        overwrite: {
+          type: "boolean",
+          description: "Whether to overwrite an existing outputPath file. Defaults to false.",
+        },
+        includeMarkup: {
+          type: "boolean",
+          description:
+            "When outputPath is written, also inline full HTML markup in the response. Defaults to false to stay compact under 20 KiB.",
+        },
+      },
+    },
+    annotations: RENDER_ANNOTATIONS,
+  },
 ];
 
 function jsonText(payload: unknown, isError = false): McpToolCallResult {
@@ -326,6 +400,127 @@ function buildRenderResponse(
     return jsonText(payload);
   }
 
+  return serialized;
+}
+
+function compactReportLintSummary(summary: ReportLintSummary): Record<string, unknown> {
+  return {
+    averageScore: summary.averageScore,
+    minScore: summary.minScore,
+    errors: summary.errors,
+    warnings: summary.warnings,
+    charts: summary.charts.map((entry) => {
+      let errorCount = 0;
+      let warningCount = 0;
+      let infoCount = 0;
+      for (const finding of entry.findings) {
+        if (finding.severity === "error") errorCount++;
+        else if (finding.severity === "warning") warningCount++;
+        else infoCount++;
+      }
+      return {
+        sectionIndex: entry.sectionIndex,
+        chartIndex: entry.chartIndex,
+        title: entry.title,
+        score: entry.score,
+        findingCount: entry.findings.length,
+        errorCount,
+        warningCount,
+        infoCount,
+      };
+    }),
+  };
+}
+
+function assertReportHtmlExtension(sandbox: WriteSandbox, outputPathArg: string): void {
+  if (!sandbox.enabled) {
+    throw new PressPlotError(
+      "WRITE_DISABLED",
+      "File writing is disabled. Restart the MCP server with --output-dir <dir> to enable outputPath writes.",
+      { field: "outputPath" },
+    );
+  }
+  const ext = path.extname(outputPathArg.trim()).toLowerCase();
+  if (ext !== ".html") {
+    throw new PressPlotError(
+      "SANDBOX_VIOLATION",
+      `Extension "${ext || "(none)"}" is not allowed for pressplot_report. Only .html files may be written.`,
+      { field: "outputPath" },
+    );
+  }
+}
+
+function parseOptionalEnum<T extends string>(
+  raw: unknown,
+  allowed: readonly T[],
+  field: string,
+): T | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string" || !(allowed as readonly string[]).includes(raw)) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `Invalid ${field}: "${String(raw)}". Expected one of: ${allowed.join(", ")}.`,
+      { field },
+    );
+  }
+  return raw as T;
+}
+
+function buildReportResponse(
+  result: ReportResult,
+  sandbox: WriteSandbox,
+  args: Record<string, unknown>,
+): McpToolCallResult {
+  const outputPathArg = typeof args.outputPath === "string" ? args.outputPath : undefined;
+  const overwrite = args.overwrite === true;
+  const includeMarkup = args.includeMarkup === true;
+
+  if (outputPathArg !== undefined) {
+    assertReportHtmlExtension(sandbox, outputPathArg);
+    const written = sandbox.writeFile(outputPathArg, result.html, { overwrite });
+    const payload: Record<string, unknown> = {
+      outputPath: written.outputPath,
+      bytes: written.bytes,
+      overwritten: written.overwritten,
+      theme: result.theme,
+      chartCount: result.chartCount,
+      lintSummary: result.lintSummary,
+    };
+    if (includeMarkup) {
+      payload.html = result.html;
+    }
+
+    let serialized = jsonText(payload);
+    let serializedBytes = Buffer.byteLength(serialized.content[0]!.text, "utf8");
+    if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+      payload.lintSummary = compactReportLintSummary(result.lintSummary);
+      payload.lintCompacted = true;
+      serialized = jsonText(payload);
+      serializedBytes = Buffer.byteLength(serialized.content[0]!.text, "utf8");
+    }
+    if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+      payload.sizeWarning =
+        `Serialized MCP response is ${serializedBytes} bytes (> 18 KiB; html ${written.bytes} bytes). Omit includeMarkup to avoid MCP host truncation (e.g. Pi 20 KiB limit).`;
+      return jsonText(payload);
+    }
+    return serialized;
+  }
+
+  const inlineBytes = Buffer.byteLength(result.html, "utf8");
+  const payload: Record<string, unknown> = {
+    theme: result.theme,
+    chartCount: result.chartCount,
+    bytes: inlineBytes,
+    lintSummary: result.lintSummary,
+    html: result.html,
+  };
+  const serialized = jsonText(payload);
+  const serializedBytes = Buffer.byteLength(serialized.content[0]!.text, "utf8");
+  if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+    payload.sizeWarning =
+      `Inline HTML report response is ${serializedBytes} bytes (> 18 KiB; html ${inlineBytes} bytes) and may be truncated by hosts such as Pi (20 KiB limit). Restart with --output-dir <dir> and pass outputPath (e.g. "report.html").`;
+    return jsonText(payload);
+  }
   return serialized;
 }
 
@@ -468,6 +663,36 @@ export function executeMcpTool(
             description: entry.description,
           }));
         return jsonText({ examples: list });
+      }
+
+      case "pressplot_report": {
+        if (!isObject(args.spec)) {
+          return errorResult("VALIDATION_ERROR", "Missing required object argument: spec.");
+        }
+        if (typeof core.renderReport !== "function") {
+          return errorResult(
+            "INTERNAL_ERROR",
+            "Report rendering (renderReport) is not available in this PressPlotCore build.",
+          );
+        }
+        const theme = parseOptionalEnum(args.theme, THEME_IDS, "theme");
+        const layout = parseOptionalEnum(args.layout, REPORT_LAYOUTS, "layout");
+        const themeSwitch = parseOptionalEnum(
+          args.themeSwitch,
+          REPORT_THEME_SWITCHES,
+          "themeSwitch",
+        );
+        const reportSpec: ReportSpec = {
+          ...(args.spec as unknown as ReportSpec),
+          ...(theme !== undefined ? { theme } : {}),
+          ...(layout !== undefined ? { layout } : {}),
+          ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+        };
+        if (typeof args.outputPath === "string") {
+          assertReportHtmlExtension(sandbox, args.outputPath);
+        }
+        const result = core.renderReport(reportSpec);
+        return buildReportResponse(result, sandbox, args);
       }
 
       default:

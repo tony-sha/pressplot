@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   createCliApp,
   MAX_CLI_INPUT_BYTES,
+  MAX_CLI_REPORT_INPUT_BYTES,
   parseCliArgs,
   type CliIO,
 } from "../src/cli/index.js";
@@ -16,6 +17,8 @@ import {
   type LintReport,
   type PressPlotCore,
   type RenderResult,
+  type ReportResult,
+  type ReportSpec,
   type ThemeMeta,
   type ThemeTokens,
 } from "../src/types/index.js";
@@ -195,6 +198,31 @@ function createFakeCore(overrides: Partial<PressPlotCore> = {}): PressPlotCore {
     getTheme: () => mockTheme,
     listExamples: () => examples,
     getExample: (id) => examples.find((e) => e.id === id),
+    renderReport: (spec: ReportSpec): ReportResult => {
+      const chartCount = spec.sections.reduce((acc, s) => acc + s.charts.length, 0);
+      const html = `<!doctype html><html data-theme="${spec.theme ?? "editorial"}" data-layout="${spec.layout ?? "tabs"}" data-switch="${spec.themeSwitch ?? "pair"}"><title>${spec.title}</title><body>${chartCount} plates</body></html>`;
+      return {
+        html,
+        bytes: Buffer.byteLength(html, "utf8"),
+        theme: (spec.theme && spec.theme !== "auto" ? spec.theme : "editorial") as ThemeTokens["id"],
+        chartCount,
+        lintSummary: {
+          averageScore: 96,
+          minScore: 96,
+          errors: 0,
+          warnings: 0,
+          charts: spec.sections.flatMap((s, si) =>
+            s.charts.map((c, ci) => ({
+              sectionIndex: si,
+              chartIndex: ci,
+              title: c.title,
+              score: 96,
+              findings: [],
+            })),
+          ),
+        },
+      };
+    },
     ...overrides,
   };
 }
@@ -263,6 +291,7 @@ describe("CLI commands", () => {
     const hApp = createCliApp(core, hBuf.io);
     expect(await hApp.run(["--help"])).toBe(0);
     expect(hBuf.getStdout()).toContain("pressplot render");
+    expect(hBuf.getStdout()).toContain("pressplot report");
     expect(hBuf.getStdout()).toContain("pressplot gallery --out <dir> [--pairs]");
   });
 
@@ -514,5 +543,189 @@ describe("CLI commands", () => {
     const app = createCliApp(createFakeCore(), buf.io);
     const code = await app.run(["mcp"]);
     expect(code).toBe(0);
+  });
+
+  it("parses pressplot report flags, streams HTML to stdout, and writes summary to stderr with -o", async () => {
+    const parsed = parseCliArgs([
+      "report",
+      "brief.json",
+      "-o",
+      "out/report.html",
+      "--theme",
+      "blueprint",
+      "--layout",
+      "scroll",
+      "--theme-switch",
+      "none",
+      "--strict",
+    ]);
+    expect(parsed.command).toBe("report");
+    expect(parsed.positionals).toEqual(["brief.json"]);
+    expect(parsed.flags.get("output")).toBe("out/report.html");
+    expect(parsed.flags.get("theme")).toBe("blueprint");
+    expect(parsed.flags.get("layout")).toBe("scroll");
+    expect(parsed.flags.get("theme-switch")).toBe("none");
+    expect(parsed.flags.get("strict")).toBe(true);
+
+    const spec: ReportSpec = {
+      title: "Quarterly Brief",
+      sections: [
+        {
+          title: "Overview",
+          charts: [{ type: "line", title: "Latency", data: [{ x: "Q1", y: 20 }] }],
+        },
+      ],
+    };
+
+    // stdout mode (no -o)
+    const stdoutBuf = createBufferIO(JSON.stringify(spec));
+    const stdoutCode = await createCliApp(createFakeCore(), stdoutBuf.io).run([
+      "report",
+      "-",
+      "--theme",
+      "kyoto",
+      "--layout",
+      "scroll",
+      "--theme-switch",
+      "none",
+    ]);
+    expect(stdoutCode).toBe(0);
+    expect(stdoutBuf.getStdout()).toContain('data-theme="kyoto"');
+    expect(stdoutBuf.getStdout()).toContain('data-layout="scroll"');
+    expect(stdoutBuf.getStdout()).toContain('data-switch="none"');
+    expect(stdoutBuf.getStderr()).toBe("");
+
+    // file output mode (-o) with concise stderr summary
+    const dir = makeTmpDir();
+    const outFile = path.join(dir, "reports", "brief.html");
+    const fileBuf = createBufferIO(JSON.stringify(spec));
+    const fileCode = await createCliApp(createFakeCore(), fileBuf.io).run([
+      "report",
+      "-",
+      "-o",
+      outFile,
+    ]);
+    expect(fileCode).toBe(0);
+    expect(fileBuf.getStdout()).toBe("");
+    expect(fs.readFileSync(outFile, "utf8")).toContain("Quarterly Brief");
+    expect(fileBuf.getStderr()).toContain("1 plate(s)");
+    expect(fileBuf.getStderr()).toContain("96/100");
+    expect(fileBuf.getStderr()).toContain("bytes");
+  });
+
+  it("allows up to 4 MiB stdin for pressplot report while keeping render capped at 2 MiB", async () => {
+    const padSize = MAX_CLI_INPUT_BYTES + 256 * 1024; // ~2.25 MiB (between 2 MiB and 4 MiB)
+    expect(padSize).toBeLessThan(MAX_CLI_REPORT_INPUT_BYTES);
+    const largeReportJson = JSON.stringify({
+      title: "Large Report",
+      subtitle: "a".repeat(padSize),
+      sections: [
+        {
+          title: "S1",
+          charts: [{ type: "bar", title: "C1", data: [{ x: "A", y: 1 }] }],
+        },
+      ],
+    });
+
+    const seenMaxBytes: Array<number | undefined> = [];
+    const customReportIO: CliIO = {
+      stdout: () => {},
+      stderr: () => {},
+      readStdin: async (maxBytes) => {
+        seenMaxBytes.push(maxBytes);
+        return Buffer.from(largeReportJson, "utf8");
+      },
+    };
+    const reportCode = await createCliApp(createFakeCore(), customReportIO).run(["report", "-"]);
+    expect(reportCode).toBe(0);
+    expect(seenMaxBytes[0]).toBe(MAX_CLI_REPORT_INPUT_BYTES);
+
+    // Same payload rejected for single-chart render (> 2 MiB)
+    let renderErr = "";
+    const customRenderIO: CliIO = {
+      stdout: () => {},
+      stderr: (t) => {
+        renderErr += t;
+      },
+      readStdin: async (maxBytes) => {
+        seenMaxBytes.push(maxBytes);
+        return Buffer.from(largeReportJson, "utf8");
+      },
+    };
+    const renderCode = await createCliApp(createFakeCore(), customRenderIO).run(["render", "-"]);
+    expect(renderCode).toBe(1);
+    expect(seenMaxBytes[1]).toBe(MAX_CLI_INPUT_BYTES);
+    expect(renderErr).toContain("PAYLOAD_TOO_LARGE");
+
+    // > 4 MiB rejected for report too
+    const dir = makeTmpDir();
+    const hugeReport = path.join(dir, "huge-report.json");
+    fs.writeFileSync(hugeReport, "x".repeat(MAX_CLI_REPORT_INPUT_BYTES + 16), "utf8");
+    const overBuf = createBufferIO();
+    const overCode = await createCliApp(createFakeCore(), overBuf.io).run(["report", hugeReport]);
+    expect(overCode).toBe(1);
+    expect(overBuf.getStderr()).toContain("PAYLOAD_TOO_LARGE");
+  });
+
+  it("exits with code 2 when pressplot report --strict sees lintSummary.errors > 0 and rejects invalid flags", async () => {
+    const failingCore = createFakeCore({
+      renderReport: () => ({
+        html: "<!doctype html><html></html>",
+        bytes: 28,
+        theme: "editorial",
+        chartCount: 1,
+        lintSummary: {
+          averageScore: 60,
+          minScore: 60,
+          errors: 1,
+          warnings: 0,
+          charts: [
+            {
+              sectionIndex: 0,
+              chartIndex: 0,
+              title: "Truncated bar",
+              score: 60,
+              findings: [
+                {
+                  ruleId: "truncated-bar-baseline",
+                  severity: "error",
+                  message: "Bar baseline must start at zero",
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+
+    const specJson = JSON.stringify({
+      title: "Bad Report",
+      sections: [{ title: "S1", charts: [{ type: "bar", title: "B", data: [] }] }],
+    });
+    const strictBuf = createBufferIO(specJson);
+    const strictCode = await createCliApp(failingCore, strictBuf.io).run(["report", "-", "--strict"]);
+    expect(strictCode).toBe(2);
+    expect(strictBuf.getStdout()).toBe("");
+    expect(strictBuf.getStderr()).toContain("truncated-bar-baseline");
+
+    const badLayoutBuf = createBufferIO(specJson);
+    const badLayoutCode = await createCliApp(createFakeCore(), badLayoutBuf.io).run([
+      "report",
+      "-",
+      "--layout",
+      "grid",
+    ]);
+    expect(badLayoutCode).toBe(1);
+    expect(badLayoutBuf.getStderr()).toContain("VALIDATION_ERROR");
+
+    const badSwitchBuf = createBufferIO(specJson);
+    const badSwitchCode = await createCliApp(createFakeCore(), badSwitchBuf.io).run([
+      "report",
+      "-",
+      "--theme-switch",
+      "rainbow",
+    ]);
+    expect(badSwitchCode).toBe(1);
+    expect(badSwitchBuf.getStderr()).toContain("VALIDATION_ERROR");
   });
 });

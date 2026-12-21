@@ -184,11 +184,23 @@ npx pressplot lint spec.json --json
 # 查看全部 9 套艺术体系，或一键生成浅色/深色成对图库
 npx pressplot themes
 npx pressplot gallery --out ./docs/assets --pairs
+
+# 编译多图出版级 HTML 报告（stdin/文件上限 4 MiB）
+npx pressplot report report.json -o report.html --theme editorial --layout tabs --theme-switch pair --strict
 ```
+
+### 多图出版报告（`renderReport()`）
+
+将 **1–12 个章节**与 **1–24 幅图版**（含报头元信息、细线 KPI 条、重点评注框与页脚）打包为单文件、零外网依赖、可直接打印导出 PDF 的出版级 HTML 报告：
+- **原汁原味的主题切换（`--theme-switch`）：** 默认 `pair` 预渲染主主题及其校准的深浅配对（如 `editorial` ↔ `instrument`、`architect` ↔ `blueprint`）；`none` 输出最精简的单主题版本；`all` 可选预渲染全部 9 套体系。
+- **零 DOM ID 冲突：** 每幅图版注入确定性独立哈希种子，同一份报告内放置完全相同的 `ChartSpec` 也不会产生渐变/裁剪 ID 冲突。
+- **无障碍与打印就绪：** 内置完整键盘导航 ARIA 杂志标签页（`ArrowLeft`/`ArrowRight`/`Home`/`End` + 全部展开切换）以及 `@media print` 样式（自动展开隐藏章节、隐藏交互条、保护图版不跨页断裂、保留纸张底色）。
+
+完整合成 4 图 `ReportSpec` JSON 配方见 [`skills/pressplot/references/report-cookbook.md`](skills/pressplot/references/report-cookbook.md)。
 
 ### 2. MCP Server（Claude Desktop / Cursor / Codex）
 
-支持标准 NDJSON 与 `Content-Length` 双帧 stdio 协议，内置 6 个精选工具：`pressplot_render`、`pressplot_from_data`、`pressplot_critique`、`pressplot_recommend`、`pressplot_themes`、`pressplot_examples`。
+支持标准 NDJSON 与 `Content-Length` 双帧 stdio 协议，内置 7 个精选工具：`pressplot_render`、`pressplot_from_data`、`pressplot_critique`、`pressplot_recommend`、`pressplot_themes`、`pressplot_examples`、`pressplot_report`。
 
 ```json
 {
@@ -220,7 +232,7 @@ npx skills add tony-sha/pressplot
 
 ### 4. Pi Coding Agent 原生扩展
 
-支持 npm 与 GitHub 直接安装，注册 4 个精简工具（`pressplot_render`、`pressplot_from_data`、`pressplot_critique`、`pressplot_recommend`）以及 `/pressplot-themes`、`/pressplot-lint` 斜杠命令：
+支持 npm 与 GitHub 直接安装，注册 5 个精简工具（`pressplot_render`、`pressplot_from_data`、`pressplot_critique`、`pressplot_recommend`、`pressplot_report`）以及 `/pressplot-themes`、`/pressplot-lint` 斜杠命令。`pressplot_report` 写入 `.html` 文件前需显式设置 `PRESSPLOT_OUTPUT_DIR`（未设置时默认 fail-closed 返回 `WRITE_DISABLED`）：
 
 ```bash
 pi install npm:pressplot

@@ -155,6 +155,31 @@
               <div
                 class="segmented"
                 role="group"
+                aria-label="Workbench mode"
+              >
+                <button
+                  type="button"
+                  id="mode-single"
+                  class="seg-btn is-active"
+                  aria-pressed="true"
+                  data-i18n="modeSingle"
+                >
+                  Single Chart
+                </button>
+                <button
+                  type="button"
+                  id="mode-report"
+                  class="seg-btn"
+                  aria-pressed="false"
+                  data-i18n="modeReport"
+                >
+                  Report Mode
+                </button>
+              </div>
+              <div
+                id="canvas-mode-group"
+                class="segmented"
+                role="group"
                 aria-label="GitHub canvas mode"
               >
                 <button
@@ -179,6 +204,7 @@
             </div>
           </div>
 
+          <div id="single-workbench">
           <div class="control-strip">
             <div class="control-group">
               <div class="control-label" data-i18n="presetLabel">
@@ -405,6 +431,98 @@
               </div>
             </aside>
           </div>
+          </div>
+
+          <div id="report-stage" class="report-stage is-hidden" aria-live="polite">
+            <div class="report-toolbar">
+              <div class="report-toolbar-group">
+                <span class="report-toolbar-label" data-i18n="reportLayoutLabel">Layout</span>
+                <div class="segmented" role="group" aria-label="Report layout">
+                  <button
+                    type="button"
+                    id="report-layout-tabs"
+                    class="seg-btn is-active"
+                    aria-pressed="true"
+                    data-i18n="reportLayoutTabs"
+                  >
+                    Tabs
+                  </button>
+                  <button
+                    type="button"
+                    id="report-layout-scroll"
+                    class="seg-btn"
+                    aria-pressed="false"
+                    data-i18n="reportLayoutScroll"
+                  >
+                    Scroll
+                  </button>
+                </div>
+              </div>
+
+              <div class="report-toolbar-group">
+                <span class="report-toolbar-label" data-i18n="reportSwitchLabel">Theme Switch</span>
+                <div class="segmented" role="group" aria-label="Report theme switch">
+                  <button
+                    type="button"
+                    id="report-switch-pair"
+                    class="seg-btn is-active"
+                    aria-pressed="true"
+                    data-i18n="reportSwitchPair"
+                  >
+                    Pair
+                  </button>
+                  <button
+                    type="button"
+                    id="report-switch-none"
+                    class="seg-btn"
+                    aria-pressed="false"
+                    data-i18n="reportSwitchNone"
+                  >
+                    Single
+                  </button>
+                </div>
+              </div>
+
+              <div class="report-toolbar-actions">
+                <button
+                  type="button"
+                  id="btn-download-report-html"
+                  class="btn btn-primary btn-sm"
+                  data-i18n="actDownloadReportHtml"
+                >
+                  Download Report HTML
+                </button>
+                <button
+                  type="button"
+                  id="btn-copy-report-json"
+                  class="btn btn-secondary btn-sm"
+                  data-i18n="actCopyReportJson"
+                >
+                  Copy Report JSON
+                </button>
+              </div>
+            </div>
+
+            <div class="report-summary-strip">
+              <strong data-i18n="reportPresetBadge">Bilingual 3-Plate Report (line · sankey · marimekko)</strong>
+              <span id="report-meta" class="github-sim-meta">Standby</span>
+            </div>
+
+            <div id="report-standby" class="empty-state report-standby is-hidden">
+              <h3 data-i18n="reportStandbyTitle">Multi-chart report preview standby</h3>
+              <p data-i18n="reportStandbyBody">
+                This preview activates automatically once renderReport() is included in ./pressplot.bundle.js. You can copy the synthetic bilingual ReportSpec JSON now.
+              </p>
+              <code data-i18n="bundleMissingCmd">npm run build:site</code>
+            </div>
+
+            <iframe
+              id="report-preview-frame"
+              class="report-frame"
+              sandbox="allow-scripts allow-downloads"
+              title="Multi-chart PressPlot publication report preview"
+            ></iframe>
+          </div>
         </section>
 
         <section
@@ -465,7 +583,7 @@
             <article class="quick-card">
               <h3 data-i18n="qcMcpTitle">MCP Server (Claude / Cursor / Codex)</h3>
               <p data-i18n="qcMcpDesc">
-                Dual-framing stdio MCP server with 6 tools and fail-closed
+                Dual-framing stdio MCP server with 7 tools (including pressplot_report) and fail-closed
                 --output-dir write sandbox.
               </p>
               <pre><code>{
@@ -489,7 +607,7 @@
             <article class="quick-card">
               <h3 data-i18n="qcPiTitle">Pi Coding Agent</h3>
               <p data-i18n="qcPiDesc">
-                Native extension registering 4 compact tools plus slash commands
+                Native extension registering 5 compact tools (including sandboxed pressplot_report) plus slash commands
                 /pressplot-themes and /pressplot-lint.
               </p>
               <pre><code>pi install npm:pressplot
