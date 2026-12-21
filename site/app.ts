@@ -357,7 +357,7 @@ function extractCore(mod: BundleNamespace): PressPlotCore | null {
     typeof mod.getExample === "function"
   ) {
     return {
-      version: typeof mod.version === "string" ? mod.version : "0.1.2",
+      version: typeof mod.version === "string" ? mod.version : "0.2.0",
       renderChart: mod.renderChart,
       renderFromCsv: mod.renderFromCsv,
       renderReport: mod.renderReport,

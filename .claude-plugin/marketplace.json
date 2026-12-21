@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Publication-grade deterministic chart & bespoke infographic plugin for Claude Code (17 chart types × 9 art-directed themes).",
-    "version": "0.1.2"
+    "version": "0.2.0"
   },
   "plugins": [
     {
