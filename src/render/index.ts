@@ -12,6 +12,7 @@ import { renderCoreChart } from "./charts/core/index.js";
 import { wrapInteractiveHtml } from "./html-wrapper.js";
 
 export { wrapInteractiveHtml, STRICT_HTML_CSP, escapeHtml, safeJsonForScript } from "./html-wrapper.js";
+export { renderReport } from "./report.js";
 export { buildThemeFrame, seriesFill, haloAttrs, architectHatchIds } from "./chrome.js";
 export { SvgBuilder, el, text, tspan, textPath, formatAttrs } from "./svg-builder.js";
 export { CORE_CHART_RENDERERS, renderCoreChart } from "./charts/core/index.js";
