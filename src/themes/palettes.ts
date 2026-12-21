@@ -1,11 +1,11 @@
 import type { ConcreteThemeId, ThemeTokens } from "../types/index.js";
 
 const FONT_SERIF_EDITORIAL =
-  'Georgia, "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif CJK SC", serif';
+  'Georgia, "Iowan Old Style", "Palatino Linotype", "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", serif';
 const FONT_SERIF_MINCHO =
-  '"Hiragino Mincho ProN", "Yu Mincho", "Songti SC", "Noto Serif CJK SC", Georgia, serif';
+  '"Hiragino Mincho ProN", "Yu Mincho", "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
 const FONT_SERIF_DIDONE =
-  '"Bodoni MT", Didot, "Playfair Display", Georgia, "Songti SC", "Noto Serif CJK SC", serif';
+  '"Bodoni MT", Didot, "Playfair Display", Georgia, "Source Han Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", serif';
 const FONT_SANS =
   '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif';
 const FONT_SANS_SWISS =

@@ -3,9 +3,10 @@ import {
   type ChartSpec,
   type Label1DInput,
   type LintFinding,
+  type Rect,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale, linearScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, linearScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   parseStrictNumber,
@@ -308,18 +309,25 @@ export function renderLine(
     );
   }
 
+  const rawDataMinY = minY;
+  const rawDataMaxY = maxY;
   const includeZero = spec.yAxis?.includeZero ?? false;
-  if (spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min)) {
-    minY = spec.yAxis.min;
+  const hasExpMinY = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxY = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
+  if (hasExpMinY) {
+    minY = spec.yAxis!.min!;
   }
-  if (spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max)) {
-    maxY = spec.yAxis.max;
+  if (hasExpMaxY) {
+    maxY = spec.yAxis!.max!;
   }
 
   const yScale = computeNiceScale(minY, maxY, {
     includeZero,
     tickCount: spec.yAxis?.tickCount ?? 5,
     padFactor: 0.05,
+    hasExplicitMin: hasExpMinY,
+    hasExplicitMax: hasExpMaxY,
+    clampBounds: resolvePercentClampBounds(spec.yAxis, rawDataMinY, rawDataMaxY),
   });
 
   const [paddedMinX, paddedMaxX] = padContinuousDomain(minX, maxX, xMode === "time");
@@ -366,6 +374,7 @@ export function renderLine(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -613,6 +622,7 @@ export function renderLine(
 
   // Direct endpoint labels via exact O(n) PAV
   const directLabelParts: string[] = [];
+  const directLabelRects: Rect[] = [];
   if (label1DInputs.length > 0 && rightGutter.width > 12) {
     const solved = solveLabels1D(label1DInputs, {
       yMin: plotBox.y,
@@ -639,6 +649,12 @@ export function renderLine(
               opacity: meta.isSpot ? 0.75 : 0.4,
             }),
           );
+          directLabelRects.push({
+            x: plotBox.x + plotBox.width + 3,
+            y: Math.min(meta.y, p.y) - 2,
+            width: 10,
+            height: Math.abs(meta.y - p.y) + 4,
+          });
         }
         const trunc = truncateText(p.text, maxW, 11, {
           fontKind: theme.bodyFontKind,
@@ -656,6 +672,12 @@ export function renderLine(
             ...haloAttrs(theme, 2.2),
           }),
         );
+        directLabelRects.push({
+          x: labelX - 2,
+          y: p.y - 7,
+          width: trunc.width + 4,
+          height: 14,
+        });
       }
     }
   }
@@ -664,9 +686,9 @@ export function renderLine(
   const annRes = renderAnnotations(spec.annotations, {
     plotBox,
     viewBounds: {
-      x: frame.boxes.outerPad,
+      x: plotBox.x,
       y: plotBox.y,
-      width: frame.boxes.width - frame.boxes.outerPad * 2,
+      width: plotBox.width,
       height: plotBox.height,
     },
     theme,
@@ -685,6 +707,7 @@ export function renderLine(
     resolveY: yMap,
     obstacles,
     segments,
+    reserved: directLabelRects,
   });
 
   if (annRes.underlaySvg) bodyParts.push(annRes.underlaySvg);

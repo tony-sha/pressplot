@@ -12,6 +12,7 @@ export interface BuildThemeFrameOptions {
   adaptiveDark?: boolean;
   darkTheme?: ThemeTokens;
   kicker?: string;
+  kickerTransform?: "auto" | "uppercase" | "none";
   title: string;
   subtitle?: string;
   source?: string;
@@ -377,11 +378,13 @@ export function buildThemeFrame(opts: BuildThemeFrameOptions): ThemeFrameResult 
     height: opts.height,
     theme,
     kicker: opts.kicker,
+    kickerTransform: opts.kickerTransform,
     title: opts.title,
     subtitle: opts.subtitle,
     source: opts.source,
     note: opts.note,
     caption: opts.caption,
+    plate: opts.plate,
     legendItems: opts.legendItems,
     legendMode: opts.legendMode,
     directLabels: opts.directLabels,

@@ -119,7 +119,10 @@ export function splitGraphemes(text: string): string[] {
   return out;
 }
 
-function isCjkOrFullwidth(cp: number): boolean {
+/**
+ * Returns `true` if a Unicode code point falls in a CJK, Hangul, Kana, or fullwidth range.
+ */
+export function isCjkOrFullwidth(cp: number): boolean {
   return (
     (cp >= 0x1100 && cp <= 0x115f) ||
     (cp >= 0x2e80 && cp <= 0x303e) ||
@@ -313,6 +316,8 @@ export function truncateText(
 export interface WrapTextOptions extends MeasureTextOptions {
   lineHeight?: number;
   maxLines?: number;
+  balanceOrphan?: boolean;
+  hardMaxWidth?: number;
 }
 
 function isCjkGrapheme(g: string): boolean {
@@ -451,6 +456,90 @@ export function wrapText(
     const trunc = truncateText(`${lastLine}…`, safeMax, fontSize, opts);
     lines[lastIdx] = trunc.text;
     truncated = true;
+  }
+
+  // Safe CJK/Latin orphan prevention (only when explicitly enabled and not truncated)
+  if (opts?.balanceOrphan && !truncated && lines.length >= 2) {
+    const lastIdx = lines.length - 1;
+    const prevIdx = lastIdx - 1;
+    const prevLine = lines[prevIdx]!;
+    const lastLine = lines[lastIdx]!;
+    if (lastLine.trim().length > 0 && prevLine.trim().length > 0 && visualTextLength(lastLine) <= 4) {
+      const prevGs = splitGraphemes(prevLine);
+      const lastGs = splitGraphemes(lastLine);
+      const prevEnd = prevGs[prevGs.length - 1] ?? "";
+      const lastStart = lastGs[0] ?? "";
+      const needsSpace =
+        prevEnd.length > 0 &&
+        lastStart.length > 0 &&
+        !isCjkGrapheme(prevEnd) &&
+        !isCjkGrapheme(lastStart) &&
+        !NO_LINE_END.has(prevEnd) &&
+        !NO_LINE_START.has(lastStart);
+      const joined = needsSpace ? `${prevLine} ${lastLine}` : `${prevLine}${lastLine}`;
+      const hardLimit = opts.hardMaxWidth ?? safeMax;
+      const joinedRawW = measureText(joined, fontSize, { ...opts, includeSafetyMargin: false });
+      const joinedSafeW = measureText(joined, fontSize, { ...opts, includeSafetyMargin: true });
+
+      if (joinedRawW <= safeMax && joinedSafeW <= hardLimit) {
+        lines[prevIdx] = joined;
+        lines.pop();
+      } else {
+        // Rebalance by moving 2–3 CJK chars or 1–2 Latin words while enforcing kinsoku rules
+        const prevTokens = tokenizeForWrap(prevLine);
+        const nonSpaceIndices: number[] = [];
+        for (let ti = 0; ti < prevTokens.length; ti++) {
+          if (prevTokens[ti] !== " ") nonSpaceIndices.push(ti);
+        }
+
+        let bestPair: [string, string] | null = null;
+        for (let moveCount = 1; moveCount <= Math.min(4, nonSpaceIndices.length - 1); moveCount++) {
+          const splitTokenIdx = nonSpaceIndices[nonSpaceIndices.length - moveCount]!;
+          const newPrev = prevTokens.slice(0, splitTokenIdx).join("").trimEnd();
+          const moved = prevTokens.slice(splitTokenIdx).join("").trimStart();
+          if (!newPrev || !moved) continue;
+          // Do not leave a 1-char CJK orphan or empty stub on penultimate line
+          if (visualTextLength(newPrev) <= 2) continue;
+
+          const movedGs = splitGraphemes(moved);
+          const movedEnd = movedGs[movedGs.length - 1] ?? "";
+          const sepBetween =
+            movedEnd.length > 0 &&
+            lastStart.length > 0 &&
+            !isCjkGrapheme(movedEnd) &&
+            !isCjkGrapheme(lastStart) &&
+            !NO_LINE_END.has(movedEnd) &&
+            !NO_LINE_START.has(lastStart)
+              ? " "
+              : "";
+          const newLast = `${moved}${sepBetween}${lastLine}`;
+
+          const npGs = splitGraphemes(newPrev);
+          const nlGs = splitGraphemes(newLast);
+          const npEnd = npGs[npGs.length - 1] ?? "";
+          const nlStart = nlGs[0] ?? "";
+          if (NO_LINE_END.has(npEnd) || NO_LINE_START.has(nlStart)) continue;
+
+          const newPrevW = measureText(newPrev, fontSize, opts);
+          const newLastW = measureText(newLast, fontSize, opts);
+          if (newPrevW > safeMax || newLastW > safeMax) continue;
+
+          const newLastVis = visualTextLength(newLast);
+          if (newLastVis >= 5 && newLastVis <= visualTextLength(newPrev) + 2) {
+            bestPair = [newPrev, newLast];
+            break;
+          }
+          if (!bestPair && newLastVis > visualTextLength(lastLine)) {
+            bestPair = [newPrev, newLast];
+          }
+        }
+
+        if (bestPair) {
+          lines[prevIdx] = bestPair[0];
+          lines[lastIdx] = bestPair[1];
+        }
+      }
+    }
   }
 
   let maxLineW = 0;

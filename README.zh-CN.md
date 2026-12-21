@@ -203,12 +203,19 @@ npx pressplot gallery --out ./docs/assets --pairs
 
 > **默认关闭写盘的安全沙箱（fail-closed）：** 未传 `--output-dir` 时拒绝一切文件写入（返回 `WRITE_DISABLED`）。启用 `--output-dir` 后，仅允许 `.svg`/`.html` 扩展名，拦截 `..`/符号链接/Windows 保留名，默认 `overwrite: false`，单文件上限 `10 MiB`，并通过 `O_NOFOLLOW` 原子校验真实目标目录。当内联返回值超过 `18 KiB` 时会给出精简提示，建议使用 `outputPath` 避免触发工具输出截断。
 
-### 3. 通用 Agent Skill（Claude Code / Cursor / Codex）
+### 3. 通用 Agent Skill 与 Claude Code 原生插件（Claude Code / Cursor / Codex）
 
-内置 `skills/pressplot/SKILL.md`，帮助编码助手自动选型、调用 CLI/MCP 并通过 Anti-Slop 质量校验：
+内置渐进式披露 Skill（`skills/pressplot/SKILL.md` + 17 类图型可直接照抄的最小配方 `skills/pressplot/references/chart-recipes.md`），并支持通过 Claude Code 插件市场一键安装 Skill + MCP Server：
 
 ```bash
+# 通用 Agent Skill（Claude Code / Cursor / Codex）
 npx skills add tony-sha/pressplot
+```
+
+```text
+# Claude Code 原生插件市场（同时安装 Skill + MCP）
+/plugin marketplace add tony-sha/pressplot
+/plugin install pressplot@pressplot
 ```
 
 ### 4. Pi Coding Agent 原生扩展

@@ -4,7 +4,7 @@ import {
   type LintFinding,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatValue,
@@ -277,18 +277,42 @@ export function renderBar(
     }
   }
 
+  const rawDataMin = rawMin;
+  const rawDataMax = rawMax;
   const includeZero =
     effectiveStack === "percent" ? true : (spec.yAxis?.includeZero ?? true);
-  if (spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min)) {
-    rawMin = includeZero ? Math.min(0, spec.yAxis.min) : spec.yAxis.min;
-  }
-  if (spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max)) {
-    rawMax = spec.yAxis.max;
+  let hasExpMin = false;
+  let hasExpMax = false;
+  let clampBounds: { min?: number; max?: number } | undefined;
+  if (effectiveStack === "percent") {
+    hasExpMin = true;
+    hasExpMax = true;
+    clampBounds = { min: 0, max: 100 };
+  } else {
+    hasExpMin = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+    hasExpMax = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
+    if (hasExpMin) {
+      rawMin = spec.yAxis!.min!;
+    }
+    if (hasExpMax) {
+      rawMax = spec.yAxis!.max!;
+    }
+    if (hasExpMin && hasExpMax && rawMin >= rawMax) {
+      throw new PressPlotError(
+        "VALIDATION_ERROR",
+        `yAxis.min (${rawMin}) must be strictly less than yAxis.max (${rawMax}).`,
+        { field: "yAxis" },
+      );
+    }
+    clampBounds = resolvePercentClampBounds(spec.yAxis, rawDataMin, rawDataMax);
   }
 
   const valScale = computeNiceScale(rawMin, rawMax, {
     includeZero,
     tickCount: spec.yAxis?.tickCount ?? 5,
+    hasExplicitMin: hasExpMin,
+    hasExplicitMax: hasExpMax,
+    clampBounds,
   });
 
   const formatTick = (v: number): string =>
@@ -320,6 +344,7 @@ export function renderBar(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,
@@ -331,7 +356,14 @@ export function renderBar(
     directLabels: false,
     leftGutterWidth: leftGutterW,
     rightGutterWidth: spec.showValues ? 36 : 16,
-    bottomAxisHeight: spec.xAxis?.label ? 44 : 28,
+    bottomAxisHeight:
+      orientation === "horizontal"
+        ? spec.yAxis?.label?.trim()
+          ? 48
+          : 28
+        : spec.xAxis?.label?.trim()
+          ? 44
+          : 28,
     minPlotHeight: minPlotH,
     hashSeed: ctx?.hashSeed,
     compact,
@@ -843,9 +875,9 @@ export function renderBar(
       }
     }
 
-    if (spec.yAxis?.label) {
+    if (spec.yAxis?.label?.trim()) {
       axisParts.push(
-        text(spec.yAxis.label, {
+        text(spec.yAxis.label.trim(), {
           x: fmtCoord(plotBox.x + plotBox.width / 2),
           y: fmtCoord(plotBox.y + plotBox.height + 34),
           "text-anchor": "middle",
@@ -869,9 +901,9 @@ export function renderBar(
     const annRes = renderAnnotations(spec.annotations, {
       plotBox,
       viewBounds: {
-        x: frame.boxes.outerPad,
+        x: plotBox.x,
         y: plotBox.y,
-        width: frame.boxes.width - frame.boxes.outerPad * 2,
+        width: plotBox.width,
         height: plotBox.height,
       },
       theme,

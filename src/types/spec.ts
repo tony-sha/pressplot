@@ -113,6 +113,13 @@ export interface ChartSpec {
 
   /** Editorial chrome */
   kicker?: string;
+  /**
+   * Controls kicker text casing:
+   * - `"auto"` (default): uppercases only pure-ASCII editorial kickers without CJK/fullwidth chars or technical tokens (e.g. `p99`, `24ms`, `metric_group=14`, `v0.1`).
+   * - `"uppercase"`: always uppercase.
+   * - `"none"`: preserve original casing.
+   */
+  kickerTransform?: "auto" | "uppercase" | "none";
   title: string;
   subtitle?: string;
   source?: string;
@@ -197,6 +204,14 @@ export interface ChartSpec {
   valuesAreRanks?: boolean; // bump: true if `y` is already rank 1..N (1 = top rank; ignores `rankOrder`)
   maxIntersections?: number; // upset: top-K intersection columns to render (default 12, clamped [2, 20])
   highlightSectors?: string[]; // radial-matrix: optional angular highlight wedge (e.g. ["OCT", "NOV", "DEC"])
+  /**
+   * Marimekko tail-column grouping threshold as a share of the grand total in `(0, 0.5)`.
+   * When 2 or more non-highlighted columns each fall below this share, they are grouped
+   * into a single trailing column and recorded in the SVG footer note.
+   */
+  otherThreshold?: number;
+  /** Custom label for the grouped Marimekko tail column (auto-defaults to `"其他"` for CJK or `"Other"`). */
+  otherLabel?: string;
 
   xAxis?: AxisSpec;
   yAxis?: AxisSpec;

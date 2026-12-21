@@ -5,7 +5,7 @@ import {
   type LintFinding,
   type RenderTelemetry,
 } from "../../../types/index.js";
-import { computeNiceScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import {
   fmtCoord,
   formatDelta,
@@ -252,13 +252,18 @@ export function renderSlope(
     );
   }
 
+  const hasExpMinY = spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min);
+  const hasExpMaxY = spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max);
   const yScale = computeNiceScale(
-    spec.yAxis?.min !== undefined && Number.isFinite(spec.yAxis.min) ? spec.yAxis.min : minV,
-    spec.yAxis?.max !== undefined && Number.isFinite(spec.yAxis.max) ? spec.yAxis.max : maxV,
+    hasExpMinY ? spec.yAxis!.min! : minV,
+    hasExpMaxY ? spec.yAxis!.max! : maxV,
     {
       includeZero: spec.yAxis?.includeZero ?? false,
-      tickCount: 5,
+      tickCount: spec.yAxis?.tickCount ?? 5,
       padFactor: 0.08,
+      hasExplicitMin: hasExpMinY,
+      hasExplicitMax: hasExpMaxY,
+      clampBounds: resolvePercentClampBounds(spec.yAxis, minV, maxV),
     },
   );
 
@@ -285,6 +290,7 @@ export function renderSlope(
     adaptiveDark: resolved.adaptiveDark,
     darkTheme: resolved.darkTheme,
     kicker: spec.kicker,
+    kickerTransform: spec.kickerTransform,
     title: spec.title,
     subtitle: spec.subtitle,
     source: spec.source,

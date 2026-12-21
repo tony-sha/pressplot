@@ -1,6 +1,6 @@
 import type { ChartSpec, RenderResult } from "../../../types/index.js";
 import { PressPlotError } from "../../../types/index.js";
-import { computeNiceScale } from "../../../utils/nice-scale.js";
+import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
 import { fmtCoord, formatValue } from "../../../utils/number-format.js";
 import { histogramKde } from "../../../utils/stats.js";
 import { measureText, truncateText } from "../../../utils/text-metrics.js";
@@ -159,14 +159,17 @@ export function renderRidgeline(
     globalMax += pad;
   }
 
-  const xMin =
-    spec.xAxis?.min !== undefined && Number.isFinite(spec.xAxis.min)
-      ? Math.min(spec.xAxis.min, globalMin)
-      : globalMin;
-  const xMax =
-    spec.xAxis?.max !== undefined && Number.isFinite(spec.xAxis.max)
-      ? Math.max(spec.xAxis.max, globalMax)
-      : globalMax;
+  const hasExpXMin = spec.xAxis?.min !== undefined && Number.isFinite(spec.xAxis.min);
+  const hasExpXMax = spec.xAxis?.max !== undefined && Number.isFinite(spec.xAxis.max);
+  const xMin = hasExpXMin ? spec.xAxis!.min! : globalMin;
+  const xMax = hasExpXMax ? spec.xAxis!.max! : globalMax;
+  if (hasExpXMin && hasExpXMax && xMin >= xMax) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `xAxis.min (${xMin}) must be strictly less than xAxis.max (${xMax}).`,
+      { field: "xAxis" },
+    );
+  }
 
   const gridPoints = 96;
   const grid: number[] = new Array<number>(gridPoints);
@@ -256,9 +259,12 @@ export function renderRidgeline(
   const xScale = computeNiceScale(xMin, xMax, {
     tickCount: spec.xAxis?.tickCount ?? 6,
     includeZero: spec.xAxis?.includeZero,
+    hasExplicitMin: hasExpXMin,
+    hasExplicitMax: hasExpXMax,
+    clampBounds: resolvePercentClampBounds(spec.xAxis, globalMin, globalMax),
   });
   const sx = (v: number) =>
-    plotBox.x + ((v - xMin) / Math.max(xMax - xMin, 1e-9)) * plotBox.width;
+    plotBox.x + ((v - xScale.min) / Math.max(xScale.max - xScale.min, 1e-9)) * plotBox.width;
   const xFmt = spec.xAxis?.format ?? "auto";
   const formatX = (v: number) =>
     formatValue(v, xFmt, {
@@ -300,7 +306,7 @@ export function renderRidgeline(
   // Vertical reference gridlines + X ticks
   for (let i = 0; i < xScale.ticks.length; i++) {
     const tk = xScale.ticks[i]!;
-    if (tk < xMin - 1e-9 || tk > xMax + 1e-9) continue;
+    if (tk < xScale.min - 1e-9 || tk > xScale.max + 1e-9) continue;
     const xx = sx(tk);
     bodyParts.push(
       el("line", {
@@ -339,7 +345,7 @@ export function renderRidgeline(
       const yy = baseY - norm * ridgeH;
       lineD += `${g === 0 ? "M" : "L"}${fmtCoord(xx)},${fmtCoord(yy)}`;
     }
-    const areaD = `${lineD} L${fmtCoord(plotBox.x + plotBox.width)},${fmtCoord(baseY)} L${fmtCoord(plotBox.x)},${fmtCoord(baseY)} Z`;
+    const areaD = `${lineD} L${fmtCoord(sx(grid[grid.length - 1]!))},${fmtCoord(baseY)} L${fmtCoord(sx(grid[0]!))},${fmtCoord(baseY)} Z`;
 
     const mx = sx(r.p50);
     const p95x = sx(r.p95);
