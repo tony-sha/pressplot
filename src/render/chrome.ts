@@ -821,7 +821,7 @@ export function buildThemeFrame(opts: BuildThemeFrameOptions): ThemeFrameResult 
   }
 
   const titleSize = W >= 640 ? 22 : 19;
-  const titleLH = Math.round(titleSize * 1.24);
+  const titleLH = Math.round(titleSize * 1.32);
   for (let i = 0; i < frame.titleLines.length; i++) {
     headerParts.push(
       text(frame.titleLines[i]!, {

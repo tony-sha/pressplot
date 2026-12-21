@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 site/pressplot.bundle.js
+site/app.js
 .DS_Store
 *.tgz
 .tmp/

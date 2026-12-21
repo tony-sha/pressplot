@@ -3,6 +3,7 @@ import {
   type Annotation2DInput,
   type ChartSpec,
   type LintFinding,
+  type Rect,
   type RenderTelemetry,
 } from "../../../types/index.js";
 import { computeNiceScale, linearScale } from "../../../utils/nice-scale.js";
@@ -11,6 +12,7 @@ import {
   parseStrictNumber,
 } from "../../../utils/number-format.js";
 import { linearRegression } from "../../../utils/stats.js";
+import { measureText } from "../../../utils/text-metrics.js";
 import { parseIsoTime } from "../../../utils/time.js";
 import { solveLabels2D } from "../../../layout/collision-2d.js";
 import { el, text, tspan } from "../../svg-builder.js";
@@ -360,6 +362,7 @@ export function renderScatter(
 
   // Optional guarded OLS trendlines
   const trendParts: string[] = [];
+  const reservedRects: Rect[] = [];
   if (spec.showTrendline) {
     const perSeries = Boolean(seriesField && seriesEncounter.length > 1 && seriesEncounter.length <= 4);
     const groups: { key: string; label: string; color: string; pts: ScatterPoint[] }[] = [];
@@ -403,6 +406,16 @@ export function renderScatter(
       const x2 = xDomainMax;
       const y1 = reg.intercept + reg.slope * x1;
       const y2 = reg.intercept + reg.slope * x2;
+      const badgeText = `${perSeries ? `${grp.label} ` : ""}R² = ${reg.r2.toFixed(2)}`;
+      const badgeX = plotBox.x + plotBox.width - 8;
+      const badgeY = plotBox.y + 14 + badgeIdx * 14;
+      const badgeW = measureText(badgeText, 10, { fontKind: "mono", fontWeight: 600 }) + 8;
+      reservedRects.push({
+        x: badgeX - badgeW,
+        y: badgeY - 12,
+        width: badgeW + 4,
+        height: 16,
+      });
       trendParts.push(
         el("line", {
           x1: fmtCoord(xMap(x1)),
@@ -415,9 +428,9 @@ export function renderScatter(
           opacity: 0.85,
           "clip-path": `url(#${idPrefix}-plot-clip)`,
         }),
-        text(`${perSeries ? `${grp.label} ` : ""}R² = ${reg.r2.toFixed(2)}`, {
-          x: fmtCoord(plotBox.x + plotBox.width - 8),
-          y: fmtCoord(plotBox.y + 14 + badgeIdx * 14),
+        text(badgeText, {
+          x: fmtCoord(badgeX),
+          y: fmtCoord(badgeY),
           "text-anchor": "end",
           "font-family": theme.fontMono,
           "font-size": 10,
@@ -499,6 +512,7 @@ export function renderScatter(
   if (labelInputs.length > 0) {
     const solved = solveLabels2D(labelInputs, {
       bounds: viewBounds,
+      reserved: reservedRects,
       obstacles: obstaclePts,
       maxAutoLabels: 25,
       fontSize: 10,

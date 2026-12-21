@@ -503,6 +503,7 @@ export function renderSankey(
   }
 
   // Cubic-Bézier ribbons (exact equal width for flow conservation)
+  const placedLinkLabels: Array<{ l: number; t: number; r: number; b: number }> = [];
   for (let i = 0; i < sortedLinks.length; i++) {
     const lk = sortedLinks[i]!;
     const sn = nodeMap.get(lk.source)!;
@@ -548,20 +549,29 @@ export function renderSankey(
 
     if (isMajor && lh >= 16) {
       const my = (y0t + y0b + y1t + y1b) / 4;
-      bodyParts.push(
-        text(formatVal(lk.value), {
-          x: fmtCoord(xm),
-          y: fmtCoord(my + 3.2),
-          "text-anchor": "middle",
-          "font-family": theme.fontMono,
-          "font-size": 9,
-          "font-weight": 700,
-          fill: theme.ink,
-          opacity: 0.85,
-          "pointer-events": "none",
-          ...haloAttrs(theme, 2.8),
-        }),
+      const valStr = formatVal(lk.value);
+      const halfW = valStr.length * 3.4 + 4;
+      const cand = { l: xm - halfW, t: my - 7, r: xm + halfW, b: my + 6 };
+      const collides = placedLinkLabels.some(
+        (b) => cand.l < b.r && cand.r > b.l && cand.t < b.b && cand.b > b.t,
       );
+      if (!collides) {
+        placedLinkLabels.push(cand);
+        bodyParts.push(
+          text(valStr, {
+            x: fmtCoord(xm),
+            y: fmtCoord(my + 3.2),
+            "text-anchor": "middle",
+            "font-family": theme.fontMono,
+            "font-size": 9,
+            "font-weight": 700,
+            fill: theme.ink,
+            opacity: 0.85,
+            "pointer-events": "none",
+            ...haloAttrs(theme, 2.8),
+          }),
+        );
+      }
     }
   }
 

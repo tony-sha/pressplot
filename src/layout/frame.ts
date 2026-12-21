@@ -160,7 +160,7 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
     if (kickerLines.length > 0) {
       curY += kickerLines.length * 14 + 4;
     }
-    curY += Math.max(1, titleWrap.lines.length) * Math.round(titleSize * 1.24);
+    curY += Math.max(1, titleWrap.lines.length) * Math.round(titleSize * 1.32);
     if (subtitleWrap.lines.length > 0) {
       curY += 6 + subtitleWrap.height;
     }
@@ -212,9 +212,11 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
     const sidebarGap = sidebarW > 0 ? 20 : 0;
 
     const maxGutter = Math.round(contentWidth * 0.28);
-    const rightGutterW = useRightGutter
-      ? Math.min(maxGutter, Math.max(0, input.rightGutterWidth ?? input.directLabelMaxWidth ?? 0))
-      : 0;
+    const hasExplicitRightGutter = (input.rightGutterWidth ?? 0) > 0;
+    const rightGutterW =
+      useRightGutter || hasExplicitRightGutter
+        ? Math.min(maxGutter, Math.max(0, input.rightGutterWidth ?? input.directLabelMaxWidth ?? 0))
+        : 0;
 
     const baseLeft = input.leftGutterWidth ?? 52;
     const leftGutterW = useDualLeftGutter
@@ -317,7 +319,7 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
     );
     if (!fit.fits) {
       legendMode = hasLegendItems ? "top" : "none";
-      const pass2 = buildBoxes(legendMode, false, false);
+      const pass2 = buildBoxes(legendMode, (input.rightGutterWidth ?? 0) > 0, false);
       return {
         boxes: pass2.boxes,
         legendMode,

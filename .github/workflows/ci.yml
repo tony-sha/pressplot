@@ -41,6 +41,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build Playground site (browser zero-external bundle)
+        run: npm run build:site
+
       - name: Test
         run: npm test
 

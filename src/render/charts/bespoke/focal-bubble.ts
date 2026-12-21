@@ -332,7 +332,7 @@ export function renderFocalBubble(
         children.push(
           text("FOCAL CORE", {
             x: fmtCoord(nd.x),
-            y: fmtCoord(nd.y - nd.r * 0.31),
+            y: fmtCoord(nd.y - Math.max(23, nd.r * 0.4)),
             "text-anchor": "middle",
             "font-family": theme.fontMono,
             "font-size": 8.5,
@@ -343,7 +343,7 @@ export function renderFocalBubble(
           }),
           text(valText, {
             x: fmtCoord(nd.x),
-            y: fmtCoord(nd.y + 5),
+            y: fmtCoord(nd.y + 1),
             "text-anchor": "middle",
             "font-family": theme.fontDisplay,
             "font-size": Math.min(26, Math.max(16, Math.round(nd.r * 0.32))),
@@ -352,7 +352,7 @@ export function renderFocalBubble(
           }),
           text(labelFit.text, {
             x: fmtCoord(nd.x),
-            y: fmtCoord(nd.y + Math.min(24, nd.r * 0.34)),
+            y: fmtCoord(nd.y + Math.max(21, Math.min(26, nd.r * 0.38))),
             "text-anchor": "middle",
             "font-family": theme.fontBody,
             "font-size": 10.5,
@@ -361,7 +361,7 @@ export function renderFocalBubble(
           }),
           text(`${fmtCoord(share)}% share`, {
             x: fmtCoord(nd.x),
-            y: fmtCoord(nd.y + Math.min(39, nd.r * 0.54)),
+            y: fmtCoord(nd.y + Math.max(35, Math.min(41, nd.r * 0.6))),
             "text-anchor": "middle",
             "font-family": theme.fontMono,
             "font-size": 9,
