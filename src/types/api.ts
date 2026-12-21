@@ -10,6 +10,10 @@ import type {
   RenderResult,
   RenderTelemetry,
 } from "./result.js";
+import type { ReportResult, ReportSpec } from "./report.js";
+
+/** Strict signature for multi-chart HTML report rendering. */
+export type RenderReportFn = (spec: ReportSpec) => ReportResult;
 
 export interface RenderFromCsvOptions extends RenderOptions {
   csv?: CsvParseOptions;
@@ -25,6 +29,12 @@ export interface PressPlotCore {
   readonly version: string;
   renderChart(spec: ChartSpec, options?: RenderOptions): RenderResult;
   renderFromCsv(csvText: string, options?: RenderFromCsvOptions): RenderResult;
+  /**
+   * Multi-chart publication report renderer.
+   * Optional during Wave-0 so Wave-1 tracks stay conflict-free; tightened to
+   * required during Wave-2 integration.
+   */
+  renderReport?: RenderReportFn;
   parseCsv(csvText: string, options?: CsvParseOptions): CsvParseResult;
   lintChart(spec: ChartSpec, telemetry?: RenderTelemetry): LintReport;
   recommendChart(rows: DataRow[], intent?: string): RecommendResult;
