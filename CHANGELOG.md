@@ -5,6 +5,21 @@ All notable changes to **PressPlot** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-22
+
+### Added
+- **Multi-chart publication HTML report engine (`renderReport(spec)`)**: Browser-safe zero-dependency report compiler reusing shared HTML helpers (`src/render/html-shared.ts`) with strict CSP, zero `innerHTML`, deterministic scoped DOM/SVG IDs (safe for duplicate `ChartSpec` plates), masthead metadata (`<= 8`), hairline KPI strip (`<= 6`), editorial callouts, ARIA magazine tabs + keyboard `ArrowRight`/`ArrowLeft` navigation + `All Plates` toggle (`layout: "tabs" | "scroll"`), calibrated light/dark theme switching (`themeSwitch: "pair" | "none" | "all"`), cross-plate shared hover tooltip & highlight linking, per-plate SVG download, and `@media print` PDF expansion.
+- **CLI, MCP & Pi `pressplot_report` surfaces**: Added `pressplot report` CLI command (`--theme`, `--layout`, `--theme-switch`, `--strict`, `-o`, up to 4 MiB input), MCP `pressplot_report` tool with `.html`-only `--output-dir` sandbox enforcement (7 MCP tools total), and Pi extension `pressplot_report` tool with fail-closed `WRITE_DISABLED` and `WriteSandbox` protection (5 Pi tools total).
+- **Agent Skill report cookbook & Playground Report Mode**: Added `skills/pressplot/references/report-cookbook.md` (included in npm tarball and plugin bundles) and interactive Report Mode preview in `site/` Playground inside an opaque-origin `<iframe sandbox="allow-scripts allow-downloads">`.
+- **Quantified multi-chart Chrome & E2E QA**: Extended `scripts/qa-chrome.mjs` with a 4-plate bilingual editorial report audit (zero duplicate XML IDs, real `getBoundingClientRect()` text overlap/clip checks across variants, tab/keyboard/expand/theme/tooltip checks, and `@media print` emulation) plus real OOPIF Playground Report Mode verification, and added full-stack `renderReport()` E2E coverage in `tests/e2e-integration.test.ts`.
+
+### Security
+- Pinned the exact deterministic SHA-256 hash (`'sha256-ORbl8dmLZwjHQH7Z9Dvc684DOcVpyvxV1J7xok3Adz8='`) of the static `renderReport()` runtime inside `site/index.html`'s `script-src` CSP so sandboxed `about:srcdoc` report previews stay fully interactive without allowing `'unsafe-inline'`, guarded by a regression test in `tests/report-security.test.ts`.
+
+### Changed
+- Tightened `PressPlotCore.renderReport` to a required `RenderReportFn` contract across core, CLI, MCP, Pi, Playground, and test doubles.
+- Aligned `package.json`, `package-lock.json`, `server.json`, `.claude-plugin/*.json`, `VERSION`, Playground metadata, and E2E version checks to `0.2.0`.
+
 ## [0.1.2] - 2026-12-22
 
 ### Added

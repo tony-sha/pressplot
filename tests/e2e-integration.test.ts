@@ -37,8 +37,8 @@ function runCli(args: string[], input?: string) {
 
 describe("Wave-3 Full-Stack E2E Integration", () => {
   it("exports unified browser-safe pressPlotCore with all 17 charts and 9+1 themes", () => {
-    expect(VERSION).toBe("0.1.2");
-    expect(pressPlotCore.version).toBe("0.1.2");
+    expect(VERSION).toBe("0.2.0");
+    expect(pressPlotCore.version).toBe("0.2.0");
     expect(listThemes()).toHaveLength(10); // 9 concrete + auto
     expect(getTheme("editorial").id).toBe("editorial");
     expect(getTheme("auto").id).toBe("editorial");
@@ -99,7 +99,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
 
     const ver = runCli(["--version"]);
     expect(ver.status).toBe(0);
-    expect(ver.stdout.trim()).toBe("0.1.2");
+    expect(ver.stdout.trim()).toBe("0.2.0");
 
     const themes = runCli(["themes", "--json"]);
     expect(themes.status).toBe(0);
@@ -257,7 +257,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
     }
   });
 
-  it("loads real Pi extension entrypoint via extensions/pressplot.ts and executes all 4 tools & 2 commands", async () => {
+  it("loads real Pi extension entrypoint via extensions/pressplot.ts and executes all 5 tools & 2 commands", async () => {
     const factory = await loadPressPlotExtension(REPO_ROOT);
     const tools = new Map<string, PiToolDefinition>();
     const commands = new Map<string, PiCommandDefinition>();
