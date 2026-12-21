@@ -1,0 +1,95 @@
+{
+  "name": "pressplot",
+  "version": "0.1.0",
+  "description": "Zero-dependency deterministic publication-grade chart & bespoke infographic engine for AI coding agents (17 chart types, 9 art-directed themes, CLI, MCP, Pi & Agent Skill).",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tony-sha/pressplot.git"
+  },
+  "homepage": "https://tony-sha.github.io/pressplot/",
+  "bugs": {
+    "url": "https://github.com/tony-sha/pressplot/issues"
+  },
+  "bin": {
+    "pressplot": "./dist/cli/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "extensions",
+    "skills",
+    "docs/assets/social-preview.png",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "server.json"
+  ],
+  "keywords": [
+    "charts",
+    "data-visualization",
+    "infographics",
+    "svg",
+    "editorial",
+    "sankey",
+    "sunburst",
+    "chord",
+    "ridgeline",
+    "tufte",
+    "mcp",
+    "mcp-server",
+    "claude-code",
+    "agent-skill",
+    "pi-package",
+    "pi-extension"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/pressplot.ts"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "image": "./docs/assets/social-preview.png"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "typebox": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "typecheck:core": "tsc -p tsconfig.core.json --noEmit",
+    "typecheck:site": "tsc -p tsconfig.site.json --noEmit",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs'); const p='dist/cli/index.js'; if(fs.existsSync(p)) fs.chmodSync(p, 0o755);\"",
+    "build:site": "node scripts/build-site.mjs",
+    "gallery": "node scripts/build-gallery.mjs",
+    "qa:chrome": "node scripts/qa-chrome.mjs",
+    "test": "vitest run"
+  }
+}
