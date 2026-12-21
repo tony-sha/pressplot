@@ -16,6 +16,8 @@ import {
   PressPlotError,
   type LintReport,
   type PressPlotCore,
+  type ReportResult,
+  type ReportSpec,
   type ThemeMeta,
   type ThemeTokens,
 } from "../src/types/index.js";
@@ -173,6 +175,31 @@ function createFakeCore(overrides: Partial<PressPlotCore> = {}): PressPlotCore {
     getTheme: () => mockTheme,
     listExamples: () => [],
     getExample: () => undefined,
+    renderReport: (spec: ReportSpec): ReportResult => {
+      const chartCount = spec.sections.reduce((acc, s) => acc + s.charts.length, 0);
+      const html = `<!doctype html><html data-theme="${spec.theme ?? "editorial"}"><title>${spec.title}</title></html>`;
+      return {
+        html,
+        bytes: Buffer.byteLength(html, "utf8"),
+        theme: (spec.theme && spec.theme !== "auto" ? spec.theme : "editorial") as ThemeTokens["id"],
+        chartCount,
+        lintSummary: {
+          averageScore: 94,
+          minScore: 94,
+          errors: 0,
+          warnings: 0,
+          charts: spec.sections.flatMap((s, si) =>
+            s.charts.map((c, ci) => ({
+              sectionIndex: si,
+              chartIndex: ci,
+              title: c.title,
+              score: 94,
+              findings: [],
+            })),
+          ),
+        },
+      };
+    },
     ...overrides,
   };
 }
@@ -192,7 +219,7 @@ function createFakePiApi() {
 }
 
 describe("Pi 1.10.0 native extension", () => {
-  it("registers 4 curated tools with promptSnippet/promptGuidelines and 2 commands with zero startup side effects", () => {
+  it("registers 5 curated tools with promptSnippet/promptGuidelines and 2 commands with zero startup side effects", () => {
     const core = createFakeCore();
     const renderSpy = vi.spyOn(core, "renderChart");
     const listThemesSpy = vi.spyOn(core, "listThemes");
@@ -212,6 +239,7 @@ describe("Pi 1.10.0 native extension", () => {
       "pressplot_from_data",
       "pressplot_critique",
       "pressplot_recommend",
+      "pressplot_report",
     ]);
     for (const tool of tools.values()) {
       expect(typeof tool.promptSnippet).toBe("string");
@@ -290,6 +318,115 @@ describe("Pi 1.10.0 native extension", () => {
     await commands.get("pressplot-lint")!.handler('{"type":"bar","title":"OK","data":[]}', ctx);
     expect(notices[2]?.type).toBe("info");
     expect(notices[2]?.msg).toContain("Score: 94/100");
+  });
+
+  it("enforces fail-closed WRITE_DISABLED when outputDir is unconfigured and routes writes via WriteSandbox when configured", async () => {
+    const savedEnv = process.env.PRESSPLOT_OUTPUT_DIR;
+    delete process.env.PRESSPLOT_OUTPUT_DIR;
+    try {
+      const sampleSpec: ReportSpec = {
+        title: "Pi Report",
+        sections: [{ title: "S1", charts: [{ type: "line", title: "L", data: [{ x: "1", y: 2 }] }] }],
+      };
+
+      // Unconfigured: must NEVER write to process.cwd(); fails closed with WRITE_DISABLED
+      const core = createFakeCore();
+      const unconfigured = createFakePiApi();
+      createPressPlotPiExtension(core)(unconfigured.api);
+      const unconfTool = unconfigured.tools.get("pressplot_report")!;
+      expect(unconfTool.annotations?.readOnlyHint).toBe(false);
+
+      const denied = await unconfTool.execute("call-1", {
+        spec: sampleSpec,
+        outputPath: "should-not-exist.html",
+      });
+      expect(denied.isError).toBe(true);
+      expect(denied.details.code).toBe("WRITE_DISABLED");
+      expect(fs.existsSync(path.resolve("should-not-exist.html"))).toBe(false);
+
+      // Configured via options.outputDir: blocks traversal & non-.html, writes valid .html, enforces overwrite:false
+      const outDir = makeTmpDir();
+      const configured = createFakePiApi();
+      createPressPlotPiExtension(core, { outputDir: outDir })(configured.api);
+      const confTool = configured.tools.get("pressplot_report")!;
+
+      const trav = await confTool.execute("call-2", {
+        spec: sampleSpec,
+        outputPath: "../escape.html",
+      });
+      expect(trav.isError).toBe(true);
+      expect(trav.details.code).toBe("SANDBOX_VIOLATION");
+
+      const badExt = await confTool.execute("call-3", {
+        spec: sampleSpec,
+        outputPath: "report.svg",
+      });
+      expect(badExt.isError).toBe(true);
+      expect(badExt.details.code).toBe("SANDBOX_VIOLATION");
+
+      const okWrite = await confTool.execute("call-4", {
+        spec: sampleSpec,
+        outputPath: "reports/pi.html",
+      });
+      expect(okWrite.isError).toBe(false);
+      expect(okWrite.details.outputPath).toBe("reports/pi.html");
+      expect(fs.existsSync(path.join(outDir, "reports/pi.html"))).toBe(true);
+      const okPayload = JSON.parse(okWrite.content[0]!.text) as Record<string, unknown>;
+      expect(okPayload.html).toBeUndefined();
+
+      const dupWrite = await confTool.execute("call-5", {
+        spec: sampleSpec,
+        outputPath: "reports/pi.html",
+      });
+      expect(dupWrite.isError).toBe(true);
+      expect(dupWrite.details.code).toBe("FILE_EXISTS");
+
+      // Configured via PRESSPLOT_OUTPUT_DIR env var
+      const envDir = makeTmpDir();
+      process.env.PRESSPLOT_OUTPUT_DIR = envDir;
+      const envRes = await unconfTool.execute("call-6", {
+        spec: sampleSpec,
+        outputPath: "env-report.html",
+      });
+      expect(envRes.isError).toBe(false);
+      expect(fs.existsSync(path.join(envDir, "env-report.html"))).toBe(true);
+
+      // Large inline HTML attaches sizeWarning
+      const bigInline = createFakePiApi();
+      createPressPlotPiExtension(
+        createFakeCore({
+          renderReport: () => {
+            const html = `<!doctype html><html>${"z".repeat(20 * 1024)}</html>`;
+            return {
+              html,
+              bytes: Buffer.byteLength(html, "utf8"),
+              theme: "editorial",
+              chartCount: 1,
+              lintSummary: {
+                averageScore: 95,
+                minScore: 95,
+                errors: 0,
+                warnings: 0,
+                charts: [],
+              },
+            };
+          },
+        }),
+      )(bigInline.api);
+      const inlineRes = await bigInline.tools.get("pressplot_report")!.execute("call-7", {
+        spec: sampleSpec,
+      });
+      expect(inlineRes.isError).toBe(false);
+      const inlinePayload = JSON.parse(inlineRes.content[0]!.text) as Record<string, unknown>;
+      expect(typeof inlinePayload.sizeWarning).toBe("string");
+      expect(String(inlinePayload.sizeWarning)).toContain("18 KiB");
+    } finally {
+      if (savedEnv === undefined) {
+        delete process.env.PRESSPLOT_OUTPUT_DIR;
+      } else {
+        process.env.PRESSPLOT_OUTPUT_DIR = savedEnv;
+      }
+    }
   });
 });
 

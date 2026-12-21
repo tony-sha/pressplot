@@ -173,11 +173,23 @@ npx pressplot lint spec.json --json
 # List all 9 art systems or generate paired light/dark README gallery SVGs
 npx pressplot themes
 npx pressplot gallery --out ./docs/assets --pairs
+
+# Compile a multi-chart publication HTML report (accepts up to 4 MiB stdin/file)
+npx pressplot report report.json -o report.html --theme editorial --layout tabs --theme-switch pair --strict
 ```
+
+### Multi-Chart Publication Reports (`renderReport()`)
+
+PressPlot assembles **1–12 sections** and **1–24 plates** (plus masthead metadata, hairline KPI strip, callouts, and footer) into one self-contained, print-ready HTML report:
+- **Art-faithful theme switching (`--theme-switch`):** `pair` (default) pre-renders the primary theme and its calibrated light/dark pair (`editorial` ↔ `instrument`, `architect` ↔ `blueprint`, etc.); `none` outputs a compact single theme; `all` opt-in renders all 9 systems.
+- **Disjoint DOM IDs:** Every plate receives a deterministic per-plate ID seed so identical charts coexist safely with zero gradient/clip-path collisions.
+- **Accessibility & print:** Keyboard-navigable ARIA magazine tabs (`ArrowLeft`/`ArrowRight`/`Home`/`End` + Expand All toggle) and `@media print` rules that expand all sections, hide controls, keep plates intact, and preserve theme fills.
+
+See [`skills/pressplot/references/report-cookbook.md`](skills/pressplot/references/report-cookbook.md) for a complete synthetic 4-plate JSON recipe.
 
 ### 2. MCP Server (Claude Desktop / Cursor / Codex)
 
-Add `pressplot` to your MCP client configuration. It runs over dual-framing stdio (NDJSON and `Content-Length`) and exposes 6 tools: `pressplot_render`, `pressplot_from_data`, `pressplot_critique`, `pressplot_recommend`, `pressplot_themes`, and `pressplot_examples`.
+Add `pressplot` to your MCP client configuration. It runs over dual-framing stdio (NDJSON and `Content-Length`) and exposes 7 tools: `pressplot_render`, `pressplot_from_data`, `pressplot_critique`, `pressplot_recommend`, `pressplot_themes`, `pressplot_examples`, and `pressplot_report`.
 
 ```json
 {
@@ -209,7 +221,7 @@ npx skills add tony-sha/pressplot
 
 ### 4. Pi Coding Agent Native Extension
 
-Install directly from npm or GitHub — registers 4 compact tools (`pressplot_render`, `pressplot_from_data`, `pressplot_critique`, `pressplot_recommend`) plus `/pressplot-themes` and `/pressplot-lint` slash commands:
+Install directly from npm or GitHub — registers 5 compact tools (`pressplot_render`, `pressplot_from_data`, `pressplot_critique`, `pressplot_recommend`, `pressplot_report`) plus `/pressplot-themes` and `/pressplot-lint` slash commands. Set `PRESSPLOT_OUTPUT_DIR` to enable sandboxed `.html` writes from `pressplot_report` (fail-closed `WRITE_DISABLED` when unset):
 
 ```bash
 pi install npm:pressplot

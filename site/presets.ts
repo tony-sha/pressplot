@@ -2,6 +2,7 @@ import type {
   ChartSpec,
   ChartType,
   ConcreteThemeId,
+  ReportSpec,
   ThemeId,
 } from "../src/types/index.js";
 
@@ -997,3 +998,135 @@ Europe,2026-Q2,39.4,12.6
 Asia Pacific,2026-Q2,49.3,28.4
 Latin America,2026-Q2,14.9,22.0
 Middle East,2026-Q2,10.2,18.9`;
+
+/** Synthetic bilingual 3-chart publication report preset (line, sankey, marimekko). */
+export const REPORT_PRESET: ReportSpec = {
+  schemaVersion: "1.0",
+  theme: "editorial",
+  themeSwitch: "pair",
+  layout: "tabs",
+  kicker: "双语示例简报 · SYNTHETIC REPORT",
+  title: "零依赖排版引擎将渲染耗时降至 20 ms 以下",
+  subtitle:
+    "Illustrative bilingual benchmark covering render latency, energy flow balance, and compute commitment mix",
+  meta: [
+    { label: "Edition", value: "2026-Q2" },
+    { label: "Plates", value: "3 charts" },
+    { label: "Languages", value: "中文 + EN" },
+    { label: "Dataset", value: "100% synthetic" },
+  ],
+  kpis: [
+    { label: "中位耗时 / Median", value: "19 ms", delta: "−61%", trend: "positive", note: "800×460 SVG" },
+    { label: "有效能源 / End-Use", value: "66.8%", delta: "+4.2 pp", trend: "positive", note: "grid balance" },
+    { label: "预留占比 / Reserved", value: "64%", delta: "+9 pp", trend: "positive", note: "production spend" },
+    { label: "质量评分 / Lint", value: "96/100", delta: "0 errors", trend: "positive", note: "all plates" },
+  ],
+  sections: [
+    {
+      id: "latency-and-flow",
+      kicker: "SECTION 01 · 趋势与流向",
+      title: "冷启动延迟下降与跨阶段流向守恒",
+      summary:
+        "Comparing pure-JS layout latency against heavier runtime alternatives alongside a conserved energy flow diagram.",
+      columns: 1,
+      charts: [
+        {
+          schemaVersion: "1.0",
+          type: "line",
+          kicker: "COLD RENDER",
+          title: "纯 JS 引擎将冷渲染耗时稳定压低至 19 ms",
+          subtitle: "Median render latency (ms) across Node.js releases, 2025–2026",
+          source: "PressPlot synthetic benchmark",
+          x: "quarter",
+          y: "ms",
+          series: "engine",
+          highlight: ["Pure-JS Engine"],
+          yAxis: { format: "ms", includeZero: true },
+          data: [
+            { quarter: "2025-Q1", engine: "Pure-JS Engine", ms: 48 },
+            { quarter: "2025-Q2", engine: "Pure-JS Engine", ms: 39 },
+            { quarter: "2025-Q3", engine: "Pure-JS Engine", ms: 31 },
+            { quarter: "2025-Q4", engine: "Pure-JS Engine", ms: 25 },
+            { quarter: "2026-Q1", engine: "Pure-JS Engine", ms: 21 },
+            { quarter: "2026-Q2", engine: "Pure-JS Engine", ms: 19 },
+            { quarter: "2025-Q1", engine: "Canvas Binding", ms: 94 },
+            { quarter: "2025-Q2", engine: "Canvas Binding", ms: 89 },
+            { quarter: "2025-Q3", engine: "Canvas Binding", ms: 86 },
+            { quarter: "2025-Q4", engine: "Canvas Binding", ms: 82 },
+            { quarter: "2026-Q1", engine: "Canvas Binding", ms: 79 },
+            { quarter: "2026-Q2", engine: "Canvas Binding", ms: 77 },
+          ],
+        },
+        {
+          schemaVersion: "1.0",
+          type: "sankey",
+          kicker: "ENERGY FLOW",
+          title: "Two-thirds of generated capacity reaches productive end-use",
+          subtitle: "多阶段电网能量平衡模型（TWh，合成数据）",
+          source: "PressPlot illustrative grid model",
+          sourceField: "from",
+          targetField: "to",
+          valueField: "twh",
+          yAxis: { format: "compact", suffix: " TWh" },
+          data: [
+            { from: "Solar 光伏", to: "HV Grid", twh: 145 },
+            { from: "Wind 风电", to: "HV Grid", twh: 185 },
+            { from: "Hydro 水电", to: "HV Grid", twh: 95 },
+            { from: "Gas 燃气", to: "Peak Grid", twh: 130 },
+            { from: "HV Grid", to: "Industry 工业", twh: 235 },
+            { from: "HV Grid", to: "Buildings 建筑", twh: 140 },
+            { from: "HV Grid", to: "Losses 损耗", twh: 50 },
+            { from: "Peak Grid", to: "Buildings 建筑", twh: 68 },
+            { from: "Peak Grid", to: "Industry 工业", twh: 38 },
+            { from: "Peak Grid", to: "Losses 损耗", twh: 24 },
+          ],
+        },
+      ],
+      callout: {
+        title: "Publication note · 排版说明",
+        body: "Each plate receives a deterministic, disjoint SVG DOM ID prefix so identical charts can coexist safely with zero gradient or clip-path collisions.",
+        emphasis: "accent",
+      },
+    },
+    {
+      id: "spend-mix",
+      kicker: "SECTION 02 · 资源结构",
+      title: "生产环境占据半数算力开销，预留容量为主力",
+      summary:
+        "2D area-proportional Marimekko mosaic pairing total spend (width) with commitment tier share (height).",
+      columns: 1,
+      charts: [
+        {
+          schemaVersion: "1.0",
+          type: "marimekko",
+          kicker: "CLOUD SPEND MIX",
+          title: "Production absorbs half of spend with reserved capacity dominating",
+          subtitle: "列宽 = 总支出 ($k)；区块高度 = 计费模式占比 (%)",
+          source: "PressPlot synthetic FinOps model",
+          x: "env",
+          series: "tier",
+          y: "costK",
+          otherThreshold: 0.05,
+          yAxis: { format: "currency-usd", suffix: "k" },
+          data: [
+            { env: "Production", tier: "Reserved", costK: 540 },
+            { env: "Production", tier: "On-Demand", costK: 210 },
+            { env: "Production", tier: "Spot", costK: 90 },
+            { env: "Analytics", tier: "Reserved", costK: 160 },
+            { env: "Analytics", tier: "On-Demand", costK: 130 },
+            { env: "Analytics", tier: "Spot", costK: 190 },
+            { env: "Training", tier: "Reserved", costK: 120 },
+            { env: "Training", tier: "On-Demand", costK: 140 },
+            { env: "Training", tier: "Spot", costK: 110 },
+            { env: "Sandbox A", tier: "On-Demand", costK: 26 },
+            { env: "Sandbox B", tier: "Spot", costK: 20 },
+          ],
+        },
+      ],
+    },
+  ],
+  footer: {
+    source: "PressPlot synthetic bilingual report preset (line, sankey, marimekko).",
+    note: "Zero external fonts, zero network requests, print-ready @media print CSS.",
+  },
+};

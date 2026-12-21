@@ -8,12 +8,14 @@ import {
   pressPlotCore,
   renderChart,
   renderFromCsv,
+  renderReport,
   listExamples,
   listThemes,
   getTheme,
   renderSlopBeforeExample,
   VERSION,
   CHART_TYPES,
+  type ReportSpec,
 } from "../src/index.js";
 import { loadPressPlotExtension } from "../extensions/pressplot.js";
 import type {
@@ -214,6 +216,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
         "pressplot_from_data",
         "pressplot_recommend",
         "pressplot_render",
+        "pressplot_report",
         "pressplot_themes",
       ]);
 
@@ -274,6 +277,7 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
       "pressplot_from_data",
       "pressplot_recommend",
       "pressplot_render",
+      "pressplot_report",
     ]);
     expect([...commands.keys()].sort()).toEqual([
       "pressplot-lint",
@@ -331,5 +335,231 @@ describe("Wave-3 Full-Stack E2E Integration", () => {
     await commands.get("pressplot-lint")!.handler(JSON.stringify(sunEx.spec), ctx);
     expect(notifications.length).toBe(2);
     expect(notifications[1]!.msg).toContain("Score:");
+  });
+
+  it("runs real renderReport() end-to-end across core, CLI, MCP stdio sandbox, and Pi extension WriteSandbox", async () => {
+    const lineEx = listExamples().find((e) => e.chartType === "line")!;
+    const sankeyEx = listExamples().find((e) => e.chartType === "sankey")!;
+    const marimekkoEx = listExamples().find((e) => e.chartType === "marimekko")!;
+
+    const reportSpec: ReportSpec = {
+      kicker: "SYNTHETIC BRIEF · 合成简报",
+      title: "Platform Reliability & Flow Digest / 平台稳定性与流转摘要",
+      subtitle: "4-plate publication report with duplicate ChartSpec regression check",
+      theme: "editorial",
+      themeSwitch: "pair",
+      layout: "tabs",
+      meta: [
+        { label: "Period", value: "2026 Q1" },
+        { label: "Source", value: "Synthetic fixture" },
+      ],
+      kpis: [
+        { label: "Availability", value: "99.94%", delta: "+0.08%", trend: "positive" },
+        { label: "P95 Latency", value: "24 ms", delta: "-11%", trend: "positive" },
+      ],
+      sections: [
+        {
+          id: "core-trend",
+          title: "核心趋势 · Core Trend",
+          charts: [lineEx.spec],
+          callout: { title: "Key finding", body: "Latency dropped steadily across quarters." },
+        },
+        {
+          id: "flow-mix",
+          title: "流转与结构 · Flow & Mix",
+          charts: [sankeyEx.spec, marimekkoEx.spec],
+        },
+        {
+          id: "duplicate-check",
+          title: "重复图版 · Duplicate ID Guard",
+          charts: [lineEx.spec],
+        },
+      ],
+      footer: { source: "PressPlot synthetic E2E dataset", note: "Zero internal data" },
+    };
+
+    // 1. Core API contract (required renderReport + determinism)
+    expect(pressPlotCore.renderReport).toBe(renderReport);
+    const coreRep1 = pressPlotCore.renderReport(reportSpec);
+    const coreRep2 = pressPlotCore.renderReport(reportSpec);
+    expect(coreRep1.html).toBe(coreRep2.html);
+    expect(coreRep1.chartCount).toBe(4);
+    expect(coreRep1.html).toContain("<!DOCTYPE html>");
+    expect(coreRep1.html).toContain("Content-Security-Policy");
+    expect(coreRep1.html).not.toMatch(/\.innerHTML\s*=/);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pressplot-report-e2e-"));
+    try {
+      // 2. Real CLI `pressplot report`
+      const cliOutPath = path.join(tmpDir, "cli-report.html");
+      const cliRes = runCli(
+        [
+          "report",
+          "-",
+          "--theme",
+          "editorial",
+          "--layout",
+          "tabs",
+          "--theme-switch",
+          "pair",
+          "--strict",
+          "-o",
+          cliOutPath,
+        ],
+        JSON.stringify(reportSpec),
+      );
+      expect(cliRes.status).toBe(0);
+      expect(fs.existsSync(cliOutPath)).toBe(true);
+      const cliHtml = fs.readFileSync(cliOutPath, "utf8");
+      expect(cliHtml).toBe(coreRep1.html);
+      expect(cliRes.stderr).toContain("Report written: 4 plate(s)");
+
+      // 3. Real MCP stdio child process (`pressplot_report` + `--output-dir` sandbox)
+      const mcpOutDir = path.join(tmpDir, "mcp-out");
+      fs.mkdirSync(mcpOutDir, { recursive: true });
+      const child = spawn(process.execPath, [CLI_BIN, "mcp", "--output-dir", mcpOutDir], {
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+
+      const responses = new Map<number, Record<string, unknown>>();
+      let buf = "";
+      const waiters: Array<() => void> = [];
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk: string) => {
+        buf += chunk;
+        let idx = buf.indexOf("\n");
+        while (idx !== -1) {
+          const line = buf.slice(0, idx).trim();
+          buf = buf.slice(idx + 1);
+          if (line.length > 0) {
+            const msg = JSON.parse(line) as Record<string, unknown>;
+            if (typeof msg.id === "number") {
+              responses.set(msg.id, msg);
+              while (waiters.length > 0) {
+                waiters.shift()?.();
+              }
+            }
+          }
+          idx = buf.indexOf("\n");
+        }
+      });
+
+      const request = async (id: number, method: string, params?: unknown) => {
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        while (!responses.has(id)) {
+          await new Promise<void>((resolve) => waiters.push(resolve));
+        }
+        return responses.get(id)!;
+      };
+
+      await request(1, "initialize", {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "vitest-report-e2e", version: "1.0.0" },
+      });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+
+      const mcpOk = await request(2, "tools/call", {
+        name: "pressplot_report",
+        arguments: {
+          spec: reportSpec,
+          outputPath: "nested/report.html",
+        },
+      });
+      expect((mcpOk.result as { isError?: boolean }).isError).toBeFalsy();
+      const mcpPayload = JSON.parse(
+        (mcpOk.result as { content: Array<{ text: string }> }).content[0]!.text,
+      ) as { outputPath: string; chartCount: number; bytes: number };
+      expect(mcpPayload.chartCount).toBe(4);
+      expect(mcpPayload.outputPath).toContain("report.html");
+      expect(fs.readFileSync(path.join(mcpOutDir, "nested", "report.html"), "utf8")).toBe(coreRep1.html);
+
+      const mcpBadExt = await request(3, "tools/call", {
+        name: "pressplot_report",
+        arguments: {
+          spec: reportSpec,
+          outputPath: "bad.svg",
+        },
+      });
+      expect((mcpBadExt.result as { isError?: boolean }).isError).toBe(true);
+      const badExtText = (mcpBadExt.result as { content: Array<{ text: string }> }).content[0]!.text;
+      expect(badExtText).toContain("SANDBOX_VIOLATION");
+
+      child.stdin.end();
+      await new Promise<void>((resolve) => {
+        child.once("exit", () => resolve());
+      });
+
+      // 4. Real Pi extension (`pressplot_report` + fail-closed WRITE_DISABLED + WriteSandbox)
+      const factory = await loadPressPlotExtension(REPO_ROOT);
+      const tools = new Map<string, PiToolDefinition>();
+      await factory({
+        registerTool(def) {
+          tools.set(def.name, def);
+        },
+        registerCommand() {},
+      });
+      const piReportTool = tools.get("pressplot_report")!;
+      expect(piReportTool).toBeDefined();
+
+      const prevEnv = process.env.PRESSPLOT_OUTPUT_DIR;
+      try {
+        delete process.env.PRESSPLOT_OUTPUT_DIR;
+        // Fail-closed WRITE_DISABLED
+        const piDisabled = await piReportTool.execute("pi-rep-1", {
+          spec: reportSpec,
+          outputPath: "blocked.html",
+        });
+        expect(piDisabled.isError).toBe(true);
+        expect(piDisabled.content[0]!.text).toContain("WRITE_DISABLED");
+
+        // Inline response still works when outputPath omitted
+        const piInline = await piReportTool.execute("pi-rep-2", {
+          spec: reportSpec,
+        });
+        expect(piInline.isError).toBe(false);
+        const inlineData = JSON.parse(piInline.content[0]!.text) as {
+          chartCount: number;
+          html: string;
+          sizeWarning?: string;
+        };
+        expect(inlineData.chartCount).toBe(4);
+        expect(inlineData.html).toBe(coreRep1.html);
+        expect(inlineData.sizeWarning).toBeTruthy();
+
+        // WriteSandbox write when PRESSPLOT_OUTPUT_DIR is configured
+        const piOutDir = path.join(tmpDir, "pi-out");
+        process.env.PRESSPLOT_OUTPUT_DIR = piOutDir;
+        const piWrite = await piReportTool.execute("pi-rep-3", {
+          spec: reportSpec,
+          outputPath: "pi-report.html",
+        });
+        expect(piWrite.isError).toBe(false);
+        const piWritePayload = JSON.parse(piWrite.content[0]!.text) as {
+          outputPath: string;
+          chartCount: number;
+          html?: string;
+        };
+        expect(piWritePayload.chartCount).toBe(4);
+        expect(piWritePayload.html).toBeUndefined();
+        expect(fs.readFileSync(path.join(piOutDir, "pi-report.html"), "utf8")).toBe(coreRep1.html);
+
+        // Extension restriction in Pi WriteSandbox
+        const piBadExt = await piReportTool.execute("pi-rep-4", {
+          spec: reportSpec,
+          outputPath: "pi-report.txt",
+        });
+        expect(piBadExt.isError).toBe(true);
+        expect(piBadExt.content[0]!.text).toContain("SANDBOX_VIOLATION");
+      } finally {
+        if (prevEnv === undefined) {
+          delete process.env.PRESSPLOT_OUTPUT_DIR;
+        } else {
+          process.env.PRESSPLOT_OUTPUT_DIR = prevEnv;
+        }
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

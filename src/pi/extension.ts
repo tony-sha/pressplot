@@ -1,7 +1,18 @@
 import fs from "node:fs";
+import path from "node:path";
 import type { PressPlotCore } from "../types/api.js";
-import type { ChartSpec, DataRow, RenderFormat, ThemeId } from "../types/index.js";
+import type {
+  ChartSpec,
+  DataRow,
+  RenderFormat,
+  ReportLayoutMode,
+  ReportLintSummary,
+  ReportSpec,
+  ReportThemeSwitchMode,
+  ThemeId,
+} from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
+import { WriteSandbox } from "../mcp/sandbox.js";
 import type {
   PiExtensionAPI,
   PiExtensionContext,
@@ -10,6 +21,16 @@ import type {
 } from "./types.js";
 
 const DEFAULT_CORE_SPECIFIER = "../index.js";
+const INLINE_SIZE_WARNING_BYTES = 18 * 1024;
+const REPORT_LAYOUTS: readonly ReportLayoutMode[] = ["tabs", "scroll"];
+const REPORT_THEME_SWITCHES: readonly ReportThemeSwitchMode[] = ["pair", "none", "all"];
+
+export interface PressPlotPiExtensionOptions {
+  /** Explicit sandbox root directory for `pressplot_report` outputPath writes. */
+  outputDir?: string;
+  /** Optional write size limit override passed to WriteSandbox. */
+  maxWriteBytes?: number;
+}
 
 async function loadDefaultCore(): Promise<PressPlotCore> {
   const mod = (await import(DEFAULT_CORE_SPECIFIER)) as {
@@ -69,11 +90,63 @@ function handleError(err: unknown): PiToolResult<Record<string, unknown>> {
   return errResult("INTERNAL_ERROR", err instanceof Error ? err.message : String(err));
 }
 
+function parseOptionalEnum<T extends string>(
+  raw: unknown,
+  allowed: readonly T[],
+  field: string,
+): T | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string" || !(allowed as readonly string[]).includes(raw)) {
+    throw new PressPlotError(
+      "VALIDATION_ERROR",
+      `Invalid ${field}: "${String(raw)}". Expected one of: ${allowed.join(", ")}.`,
+      { field },
+    );
+  }
+  return raw as T;
+}
+
+function compactReportLintSummary(summary: ReportLintSummary): Record<string, unknown> {
+  return {
+    averageScore: summary.averageScore,
+    minScore: summary.minScore,
+    errors: summary.errors,
+    warnings: summary.warnings,
+    charts: summary.charts.map((entry) => {
+      let errorCount = 0;
+      let warningCount = 0;
+      let infoCount = 0;
+      for (const finding of entry.findings) {
+        if (finding.severity === "error") errorCount++;
+        else if (finding.severity === "warning") warningCount++;
+        else infoCount++;
+      }
+      return {
+        sectionIndex: entry.sectionIndex,
+        chartIndex: entry.chartIndex,
+        title: entry.title,
+        score: entry.score,
+        findingCount: entry.findings.length,
+        errorCount,
+        warningCount,
+        infoCount,
+      };
+    }),
+  };
+}
+
 /**
- * Pure, side-effect-free factory registering 4 PressPlot tools and 2 slash
+ * Pure, side-effect-free factory registering 5 PressPlot tools and 2 slash
  * commands onto a Pi 1.10.0 ExtensionAPI without mutating built-in tools.
+ *
+ * File writes from `pressplot_report` are fail-closed (`WRITE_DISABLED`) unless
+ * `options.outputDir` or `PRESSPLOT_OUTPUT_DIR` is explicitly configured, and
+ * always execute through `WriteSandbox` (O_NOFOLLOW, `.html` only).
  */
-export function createPressPlotPiExtension(core?: PressPlotCore): PiExtensionFactory {
+export function createPressPlotPiExtension(
+  core?: PressPlotCore,
+  options?: PressPlotPiExtensionOptions,
+): PiExtensionFactory {
   let cachedCore: PressPlotCore | undefined = core;
 
   const getCore = async (): Promise<PressPlotCore> => {
@@ -383,6 +456,171 @@ export function createPressPlotPiExtension(core?: PressPlotCore): PiExtensionFac
           return okResult(result, {
             topType: result.recommendations[0]?.type ?? null,
             recommendationCount: result.recommendations.length,
+          });
+        } catch (err) {
+          return handleError(err);
+        }
+      },
+    });
+
+    pi.registerTool({
+      name: "pressplot_report",
+      label: "PressPlot Report",
+      description:
+        "Render a multi-chart PressPlot ReportSpec (1..12 sections, 1..24 plates, masthead, KPI strip, callouts, footer) to a self-contained HTML report with theme switching and print CSS.",
+      promptSnippet:
+        "Render a multi-chart ReportSpec into a self-contained publication HTML report with optional sandboxed .html write.",
+      promptGuidelines: [
+        "Set outputPath (relative .html file) when PRESSPLOT_OUTPUT_DIR or extension outputDir is configured so responses stay compact under Pi's 20 KiB tool limit.",
+        "Use themeSwitch: 'pair' (default) for authentic light/dark art variants with ~2x payload; inspect lintSummary.errors and fix findings before publishing.",
+      ],
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["spec"],
+        properties: {
+          spec: {
+            type: "object",
+            required: ["title", "sections"],
+            properties: {
+              schemaVersion: { type: "string", enum: ["1.0"] },
+              theme: { type: "string", enum: [...THEME_IDS] },
+              themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
+              layout: { type: "string", enum: ["tabs", "scroll"] },
+              kicker: { type: "string" },
+              title: { type: "string" },
+              subtitle: { type: "string" },
+              meta: { type: "array", items: { type: "object" } },
+              kpis: { type: "array", items: { type: "object" } },
+              sections: { type: "array", items: { type: "object" } },
+              footer: { type: "object" },
+            },
+          },
+          theme: { type: "string", enum: [...THEME_IDS] },
+          layout: { type: "string", enum: ["tabs", "scroll"] },
+          themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
+          outputPath: {
+            type: "string",
+            description:
+              "Relative .html path inside configured outputDir (or PRESSPLOT_OUTPUT_DIR). Fails closed with WRITE_DISABLED if unconfigured.",
+          },
+          overwrite: { type: "boolean" },
+          includeMarkup: { type: "boolean" },
+        },
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      async execute(_toolCallId, params, signal) {
+        if (signal?.aborted) {
+          return errResult("CANCELLED", "Report render cancelled by abort signal.");
+        }
+        try {
+          if (!isObject(params.spec)) {
+            return errResult("VALIDATION_ERROR", "Missing required object parameter: spec.");
+          }
+          const resolved = await getCore();
+
+          const theme = parseOptionalEnum(params.theme, THEME_IDS, "theme");
+          const layout = parseOptionalEnum(params.layout, REPORT_LAYOUTS, "layout");
+          const themeSwitch = parseOptionalEnum(
+            params.themeSwitch,
+            REPORT_THEME_SWITCHES,
+            "themeSwitch",
+          );
+          const reportSpec: ReportSpec = {
+            ...(params.spec as unknown as ReportSpec),
+            ...(theme !== undefined ? { theme } : {}),
+            ...(layout !== undefined ? { layout } : {}),
+            ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+          };
+
+          const outputPathArg = typeof params.outputPath === "string" ? params.outputPath : undefined;
+          const overwrite = params.overwrite === true;
+          const includeMarkup = params.includeMarkup === true;
+
+          let sandbox: WriteSandbox | undefined;
+          if (outputPathArg !== undefined) {
+            const configuredOutputDir = options?.outputDir ?? process.env.PRESSPLOT_OUTPUT_DIR;
+            sandbox = new WriteSandbox(configuredOutputDir, options?.maxWriteBytes);
+            if (!sandbox.enabled) {
+              throw new PressPlotError(
+                "WRITE_DISABLED",
+                "File writing is disabled. Configure outputDir option or PRESSPLOT_OUTPUT_DIR environment variable to enable outputPath writes.",
+                { field: "outputPath" },
+              );
+            }
+            const ext = path.extname(outputPathArg.trim()).toLowerCase();
+            if (ext !== ".html") {
+              throw new PressPlotError(
+                "SANDBOX_VIOLATION",
+                `Extension "${ext || "(none)"}" is not allowed for pressplot_report. Only .html files may be written.`,
+                { field: "outputPath" },
+              );
+            }
+          }
+
+          const result = resolved.renderReport(reportSpec);
+
+          if (outputPathArg !== undefined && sandbox !== undefined) {
+            const written = sandbox.writeFile(outputPathArg, result.html, { overwrite });
+            const payload: Record<string, unknown> = {
+              outputPath: written.outputPath,
+              bytes: written.bytes,
+              overwritten: written.overwritten,
+              theme: result.theme,
+              chartCount: result.chartCount,
+              lintSummary: result.lintSummary,
+            };
+            if (includeMarkup) {
+              payload.html = result.html;
+            }
+            let text = JSON.stringify(payload);
+            let serializedBytes = Buffer.byteLength(text, "utf8");
+            if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+              payload.lintSummary = compactReportLintSummary(result.lintSummary);
+              payload.lintCompacted = true;
+              text = JSON.stringify(payload);
+              serializedBytes = Buffer.byteLength(text, "utf8");
+            }
+            if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+              payload.sizeWarning =
+                `Serialized response is ${serializedBytes} bytes (> 18 KiB; html ${written.bytes} bytes). Omit includeMarkup to avoid host truncation (Pi 20 KiB limit).`;
+            }
+            return okResult(payload, {
+              outputPath: written.outputPath,
+              theme: result.theme,
+              chartCount: result.chartCount,
+              bytes: written.bytes,
+              averageScore: result.lintSummary.averageScore,
+              errors: result.lintSummary.errors,
+              warnings: result.lintSummary.warnings,
+            });
+          }
+
+          const inlineBytes = Buffer.byteLength(result.html, "utf8");
+          const payload: Record<string, unknown> = {
+            theme: result.theme,
+            chartCount: result.chartCount,
+            bytes: inlineBytes,
+            lintSummary: result.lintSummary,
+            html: result.html,
+          };
+          const serializedBytes = Buffer.byteLength(JSON.stringify(payload), "utf8");
+          if (serializedBytes > INLINE_SIZE_WARNING_BYTES) {
+            payload.sizeWarning =
+              `Inline HTML report response is ${serializedBytes} bytes (> 18 KiB; html ${inlineBytes} bytes) and may be truncated by Pi (20 KiB limit). Configure outputDir or PRESSPLOT_OUTPUT_DIR and pass outputPath (e.g. "report.html").`;
+          }
+          return okResult(payload, {
+            theme: result.theme,
+            chartCount: result.chartCount,
+            bytes: inlineBytes,
+            averageScore: result.lintSummary.averageScore,
+            errors: result.lintSummary.errors,
+            warnings: result.lintSummary.warnings,
           });
         } catch (err) {
           return handleError(err);

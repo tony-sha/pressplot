@@ -1,2 +1,6 @@
 export * from "./types.js";
-export { createPressPlotPiExtension, default } from "./extension.js";
+export {
+  createPressPlotPiExtension,
+  type PressPlotPiExtensionOptions,
+  default,
+} from "./extension.js";
