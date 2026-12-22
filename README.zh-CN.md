@@ -315,6 +315,12 @@ pi install git:github.com/tony-sha/pressplot
 
 ---
 
+## 相关开源工具
+
+- **[riglint](https://github.com/tony-sha/riglint)** — 零依赖 AI 编程代理配置静态审计工具：量化 Context Tax、检测 Skill 触发冲突与跨代理漂移。
+
+---
+
 ## 开源协议
 
 MIT — Copyright (c) 2026 [tony-sha](https://github.com/tony-sha)。详见 [LICENSE](LICENSE) 与 [CHANGELOG.md](CHANGELOG.md)。
