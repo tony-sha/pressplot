@@ -12,6 +12,7 @@ import type {
   ThemeId,
 } from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
+import { parseLocaleOptionOrThrow } from "../utils/locale.js";
 import { createPressPlotMcpServer } from "../mcp/server.js";
 import {
   getBoolFlag,
@@ -42,15 +43,18 @@ export interface CliApp {
 const HELP_TEXT = `pressplot — zero-dependency publication-grade chart & bespoke infographic engine
 
 Usage:
-  pressplot render [input|-] [-o file] [--theme <id>] [--format svg|html] [--width N] [--height N] [--adaptive] [--strict]
-  pressplot report [input|-] [-o report.html] [--theme <id>] [--layout tabs|scroll] [--theme-switch pair|none|all] [--strict]
-  pressplot from-csv [input|-] --type <type|auto> [--x <col>] [--y <col>] [--delimiter ,|tab|;] [--series <col>] [--y-start <col>] [--title <str>] [--subtitle <str>] [--source <str>] [--theme <id>] [-o file]
+  pressplot render [input|-] [-o file] [--theme <id>] [--format svg|html] [--lang <auto|en|zh-CN>] [--width N] [--height N] [--adaptive] [--strict]
+  pressplot report [input|-] [-o report.html] [--theme <id>] [--layout tabs|scroll] [--theme-switch pair|none|all] [--lang <auto|en|zh-CN>] [--strict]
+  pressplot from-csv [input|-] --type <type|auto> [--x <col>] [--y <col>] [--delimiter ,|tab|;] [--series <col>] [--y-start <col>] [--title <str>] [--subtitle <str>] [--source <str>] [--theme <id>] [--lang <auto|en|zh-CN>] [-o file]
   pressplot lint [input|-] [--json]
   pressplot themes [--json]
   pressplot gallery --out <dir> [--pairs]
   pressplot mcp [--output-dir <dir>]
   pressplot --version
   pressplot --help
+
+Note: --lang accepts auto, en, zh-CN, zh (case-insensitive; also en-US, en-GB, zh-Hans, zh-TW, zh-HK).
+      Traditional Chinese tags (zh-TW, zh-HK) fall back to Simplified zh-CN chrome in v0.2.x.
 `;
 
 function formatByteLimit(bytes: number): string {
@@ -278,6 +282,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             }
             const format: RenderFormat = formatRaw;
             const theme = parseThemeFlag(getStringFlag(parsed, "theme"));
+            const lang = parseLocaleOptionOrThrow(getStringFlag(parsed, "lang"), "lang");
             const width = getNumberFlag(parsed, "width");
             const height = getNumberFlag(parsed, "height");
             if (width !== undefined && !Number.isFinite(width)) {
@@ -293,6 +298,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             const result = core.renderChart(spec, {
               format,
               theme,
+              lang,
               width,
               height,
               adaptiveDark,
@@ -315,6 +321,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             const spec = parseReportSpecJson(raw);
 
             const theme = parseThemeFlag(getStringFlag(parsed, "theme"));
+            const lang = parseLocaleOptionOrThrow(getStringFlag(parsed, "lang"), "lang");
             const layout = parseEnumFlag(getStringFlag(parsed, "layout"), REPORT_LAYOUTS, "layout");
             const themeSwitch = parseEnumFlag(
               getStringFlag(parsed, "theme-switch"),
@@ -329,6 +336,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
               ...(theme !== undefined ? { theme } : {}),
               ...(layout !== undefined ? { layout } : {}),
               ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+              ...(lang !== undefined ? { lang } : {}),
             };
 
             const result = core.renderReport(reportSpec);
@@ -377,6 +385,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             const subtitle = getStringFlag(parsed, "subtitle");
             const source = getStringFlag(parsed, "source");
             const theme = parseThemeFlag(getStringFlag(parsed, "theme"));
+            const lang = parseLocaleOptionOrThrow(getStringFlag(parsed, "lang"), "lang");
             const formatRaw = getStringFlag(parsed, "format") ?? "svg";
             if (formatRaw !== "svg" && formatRaw !== "html") {
               throw new PressPlotError(
@@ -402,6 +411,7 @@ export function createCliApp(core: PressPlotCore, customIO?: CliIO): CliApp {
             const result = core.renderFromCsv(csvText, {
               format: formatRaw,
               theme,
+              lang,
               csv: { delimiter },
               spec: specOverrides,
             });

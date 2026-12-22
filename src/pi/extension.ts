@@ -12,6 +12,7 @@ import type {
   ThemeId,
 } from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
+import { LOCALE_OPTIONS, parseLocaleOptionOrThrow } from "../utils/locale.js";
 import { WriteSandbox } from "../mcp/sandbox.js";
 import type {
   PiExtensionAPI,
@@ -182,11 +183,17 @@ export function createPressPlotPiExtension(
               subtitle: { type: "string" },
               source: { type: "string" },
               theme: { type: "string", enum: [...THEME_IDS] },
+              lang: { type: "string", enum: [...LOCALE_OPTIONS] },
               data: { type: "array", items: { type: "object" } },
             },
           },
           format: { type: "string", enum: ["svg", "html"] },
           theme: { type: "string", enum: [...THEME_IDS] },
+          lang: {
+            type: "string",
+            enum: [...LOCALE_OPTIONS],
+            description: "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
+          },
           adaptiveDark: { type: "boolean" },
           width: { type: "number", minimum: 320, maximum: 2400 },
           height: { type: "number", minimum: 220, maximum: 2400 },
@@ -208,9 +215,11 @@ export function createPressPlotPiExtension(
           }
           const resolved = await getCore();
           const format: RenderFormat = params.format === "html" ? "html" : "svg";
+          const lang = parseLocaleOptionOrThrow(params.lang, "lang");
           const result = resolved.renderChart(params.spec as unknown as ChartSpec, {
             format,
             theme: typeof params.theme === "string" ? (params.theme as ThemeId) : undefined,
+            lang,
             adaptiveDark: typeof params.adaptiveDark === "boolean" ? params.adaptiveDark : undefined,
             width: typeof params.width === "number" ? params.width : undefined,
             height: typeof params.height === "number" ? params.height : undefined,
@@ -267,6 +276,11 @@ export function createPressPlotPiExtension(
           spec: { type: "object" },
           format: { type: "string", enum: ["svg", "html"] },
           theme: { type: "string", enum: [...THEME_IDS] },
+          lang: {
+            type: "string",
+            enum: [...LOCALE_OPTIONS],
+            description: "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
+          },
         },
       },
       annotations: {
@@ -288,6 +302,7 @@ export function createPressPlotPiExtension(
           const resolved = await getCore();
           const format: RenderFormat = params.format === "html" ? "html" : "svg";
           const theme = typeof params.theme === "string" ? (params.theme as ThemeId) : undefined;
+          const lang = parseLocaleOptionOrThrow(params.lang, "lang");
           const partialSpec = isObject(params.spec)
             ? (params.spec as Partial<Omit<ChartSpec, "data">>)
             : {};
@@ -298,6 +313,7 @@ export function createPressPlotPiExtension(
             ? resolved.renderFromCsv(params.csv as string, {
                 format,
                 theme,
+                lang,
                 compact: true,
                 csv: { delimiter: normalizeDelimiter(params.delimiter) },
                 spec: {
@@ -330,7 +346,7 @@ export function createPressPlotPiExtension(
                     data: rows,
                   };
                 }
-                return resolved.renderChart(spec, { format, theme, compact: true });
+                return resolved.renderChart(spec, { format, theme, lang, compact: true });
               })();
 
           return okResult(
@@ -487,6 +503,7 @@ export function createPressPlotPiExtension(
               theme: { type: "string", enum: [...THEME_IDS] },
               themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
               layout: { type: "string", enum: ["tabs", "scroll"] },
+              lang: { type: "string", enum: [...LOCALE_OPTIONS] },
               kicker: { type: "string" },
               title: { type: "string" },
               subtitle: { type: "string" },
@@ -499,6 +516,11 @@ export function createPressPlotPiExtension(
           theme: { type: "string", enum: [...THEME_IDS] },
           layout: { type: "string", enum: ["tabs", "scroll"] },
           themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
+          lang: {
+            type: "string",
+            enum: [...LOCALE_OPTIONS],
+            description: "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
+          },
           outputPath: {
             type: "string",
             description:
@@ -531,11 +553,13 @@ export function createPressPlotPiExtension(
             REPORT_THEME_SWITCHES,
             "themeSwitch",
           );
+          const lang = parseLocaleOptionOrThrow(params.lang, "lang");
           const reportSpec: ReportSpec = {
             ...(params.spec as unknown as ReportSpec),
             ...(theme !== undefined ? { theme } : {}),
             ...(layout !== undefined ? { layout } : {}),
             ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+            ...(lang !== undefined ? { lang } : {}),
           };
 
           const outputPathArg = typeof params.outputPath === "string" ? params.outputPath : undefined;

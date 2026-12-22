@@ -17,7 +17,12 @@ import {
   type ThemeTokens,
 } from "../types/index.js";
 import { getTheme, resolveTheme } from "../themes/index.js";
-import { isCjkOrFullwidth } from "../utils/text-metrics.js";
+import {
+  formatSourceText,
+  getPressPlotLabels,
+  parseLocaleOptionOrThrow,
+  resolveReportLocale,
+} from "../utils/locale.js";
 import {
   STRICT_HTML_CSP,
   buildSafeFilename,
@@ -62,16 +67,6 @@ interface RenderedSection {
   index: number;
   spec: ReportSectionSpec;
   plates: RenderedPlate[];
-}
-
-function hasCjkText(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const cp = text.codePointAt(i);
-    if (cp === undefined) continue;
-    if (cp > 0xffff) i++;
-    if (isCjkOrFullwidth(cp)) return true;
-  }
-  return false;
 }
 
 function padTwo(n: number): string {
@@ -1209,24 +1204,8 @@ export function renderReport(spec: ReportSpec): ReportResult {
   const variantThemeIds = resolveVariantThemes(primaryTheme, themeSwitch);
   const variantThemes = variantThemeIds.map((id) => getTheme(id));
 
-  const isCjk = hasCjkText(spec.title);
-  const labels = isCjk
-    ? {
-        expandAll: "全部图版",
-        tabsView: "分栏视图",
-        printPdf: "打印 / PDF",
-        downloadSvg: "下载 SVG",
-        sectionsAria: "报告章节",
-        themeAria: "主题切换",
-      }
-    : {
-        expandAll: "All Plates",
-        tabsView: "Tabs View",
-        printPdf: "Print / PDF",
-        downloadSvg: "Download SVG",
-        sectionsAria: "Report sections",
-        themeAria: "Theme switcher",
-      };
+  const locale = resolveReportLocale(spec);
+  const labels = getPressPlotLabels(locale);
 
   const resolvedSections = resolveSections(spec.sections);
   const seenIdPrefixes = new Set<string>();
@@ -1241,12 +1220,18 @@ export function renderReport(spec: ReportSpec): ReportResult {
     const plates: RenderedPlate[] = rs.spec.charts.map((chartSpec, ci) => {
       globalPlateIndex += 1;
       const plateNum = padTwo(globalPlateIndex);
-      const plateCode = `PLATE ${plateNum}`;
+      const plateCode = `${labels.platePrefix} ${plateNum}`;
       const plateTitle =
         typeof chartSpec?.title === "string" && chartSpec.title.trim().length > 0
           ? chartSpec.title
-          : `Plate ${plateNum}`;
+          : `${labels.plateFallbackPrefix} ${plateNum}`;
       const downloadFilename = `plate-${plateNum}-${buildSafeFilename(plateTitle, "chart.svg")}`;
+
+      const chartLangNorm = parseLocaleOptionOrThrow(chartSpec?.lang, "lang");
+      const effectiveChartLang =
+        chartLangNorm === "en" || chartLangNorm === "zh-CN"
+          ? chartLangNorm
+          : locale;
 
       const variants: RenderedPlateVariant[] = [];
 
@@ -1269,6 +1254,7 @@ export function renderReport(spec: ReportSpec): ReportResult {
           adaptiveDark: enableAdaptive,
           format: "svg",
           hashSeed: seed,
+          lang: effectiveChartLang,
         });
 
         let retry = 1;
@@ -1280,6 +1266,7 @@ export function renderReport(spec: ReportSpec): ReportResult {
             adaptiveDark: enableAdaptive,
             format: "svg",
             hashSeed: seed,
+            lang: effectiveChartLang,
           });
         }
         seenIdPrefixes.add(result.idPrefix);
@@ -1368,7 +1355,7 @@ export function renderReport(spec: ReportSpec): ReportResult {
 
   const kpiHtml =
     spec.kpis && spec.kpis.length > 0
-      ? `<section class="pp-kpi-strip" aria-label="Key metrics">` +
+      ? `<section class="pp-kpi-strip" aria-label="${escapeHtml(labels.keyMetricsAria)}">` +
         spec.kpis
           .map((k) => {
             const trend =
@@ -1488,13 +1475,13 @@ export function renderReport(spec: ReportSpec): ReportResult {
 
   const footerMetaParts: string[] = [];
   if (spec.footer?.source) {
-    footerMetaParts.push(`<span>Source: ${escapeHtml(spec.footer.source)}</span>`);
+    footerMetaParts.push(`<span>${escapeHtml(formatSourceText(spec.footer.source, locale))}</span>`);
   }
   if (spec.footer?.note) {
     footerMetaParts.push(`<span>${escapeHtml(spec.footer.note)}</span>`);
   }
 
-  const footerStats = `${chartCount} ${chartCount === 1 ? "plate" : "plates"} · avg lint ${lintSummary.averageScore}/100`;
+  const footerStats = labels.footerStats(chartCount, lintSummary.averageScore);
 
   const themesMeta: Record<string, { styleKind: string; isDark: boolean; seal: string }> = {};
   for (const t of variantThemes) {
@@ -1516,7 +1503,7 @@ export function renderReport(spec: ReportSpec): ReportResult {
     },
   };
 
-  const htmlLang = isCjk ? "zh-CN" : "en";
+  const htmlLang = locale;
   const reportCss = buildReportCss(primaryTheme, variantThemes);
 
   const html = `<!DOCTYPE html>
@@ -1566,5 +1553,6 @@ ${sectionsHtml}
     theme: primaryTheme.id,
     chartCount,
     lintSummary,
+    locale,
   };
 }

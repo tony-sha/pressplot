@@ -4,6 +4,7 @@ import type {
   DataRow,
   RenderResult,
   RenderTelemetry,
+  ReportLocale,
   ThemeFrameResult,
   ThemeTokens,
 } from "../../../types/index.js";
@@ -24,6 +25,7 @@ export interface BespokeRenderContext {
   subtitle?: string;
   source?: string;
   hashSeed?: string;
+  locale?: ReportLocale;
 }
 
 export const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
@@ -361,6 +363,7 @@ export function buildFrame(
     note: opts.note ?? spec.note,
     caption: spec.caption,
     plate: spec.plate ?? opts.defaultPlate,
+    locale: ctx?.locale,
     sidebarWidth: opts.sidebarWidth,
     leftGutterWidth: opts.leftGutterWidth,
     rightGutterWidth: opts.rightGutterWidth,

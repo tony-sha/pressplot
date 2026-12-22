@@ -1,7 +1,8 @@
 import type { ChartSpec, RenderResult } from "../../../types/index.js";
 import { PressPlotError } from "../../../types/index.js";
 import { fmtCoord, formatValue } from "../../../utils/number-format.js";
-import { isCjkOrFullwidth, measureText, truncateText } from "../../../utils/text-metrics.js";
+import { getPressPlotLabels, resolveChartLocale } from "../../../utils/locale.js";
+import { measureText, truncateText } from "../../../utils/text-metrics.js";
 import { haloAttrs } from "../../chrome.js";
 import { el, text } from "../../svg-builder.js";
 import {
@@ -16,14 +17,6 @@ import {
   themeSeriesFill,
   type BespokeRenderContext,
 } from "./shared.js";
-
-function containsCjk(value: string): boolean {
-  for (const ch of value) {
-    const cp = ch.codePointAt(0);
-    if (cp !== undefined && isCjkOrFullwidth(cp)) return true;
-  }
-  return false;
-}
 
 export function renderMarimekko(
   spec: ChartSpec,
@@ -162,16 +155,17 @@ export function renderMarimekko(
     if (eligible.length >= 2) {
       const eligibleSet = new Set(eligible);
       const remaining = activeCols.filter((c) => !eligibleSet.has(c));
-      const hasCjk = activeCols.some((c) => containsCjk(c));
-      const baseLabel = spec.otherLabel?.trim() || (hasCjk ? "其他" : "Other");
+      const locale = ctx?.locale ?? resolveChartLocale(spec);
+      const isZh = locale === "zh-CN";
+      const baseLabel = spec.otherLabel?.trim() || getPressPlotLabels(locale).other;
       const remainingSet = new Set(remaining);
       let candidate = baseLabel;
       if (remainingSet.has(candidate)) {
-        candidate = hasCjk ? `${baseLabel}（合并）` : `${baseLabel} (grouped)`;
+        candidate = isZh ? `${baseLabel}（合并）` : `${baseLabel} (grouped)`;
       }
       let suffix = 2;
       while (remainingSet.has(candidate)) {
-        candidate = hasCjk ? `${baseLabel}（合并 ${suffix}）` : `${baseLabel} (grouped ${suffix})`;
+        candidate = isZh ? `${baseLabel}（合并 ${suffix}）` : `${baseLabel} (grouped ${suffix})`;
         suffix++;
       }
 
@@ -195,7 +189,7 @@ export function renderMarimekko(
 
       const pctLabel = fmtCoord(threshold * 100);
       notes.push(
-        hasCjk
+        isZh
           ? `已归并 <${pctLabel}% 项：${eligible.join("、")}`
           : `Grouped <${pctLabel}%: ${eligible.join(", ")}`,
       );

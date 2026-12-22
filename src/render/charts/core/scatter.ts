@@ -281,6 +281,7 @@ export function renderScatter(
     minPlotHeight: 230,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox } = frame.boxes;

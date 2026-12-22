@@ -2,9 +2,16 @@ import type {
   ChartType,
   ConcreteThemeId,
   LintReport,
+  LocaleOption,
   RenderTelemetry,
   ThemeId,
 } from "../types/index.js";
+import {
+  formatNoteText,
+  formatSourceText,
+  getPressPlotLabels,
+  resolveChartLocale,
+} from "../utils/locale.js";
 import {
   STRICT_HTML_CSP,
   buildSafeFilename,
@@ -40,6 +47,7 @@ export interface HtmlWrapperInput {
   telemetry?: RenderTelemetry;
   themeVariants?: readonly HtmlThemeVariant[];
   data?: unknown;
+  lang?: LocaleOption;
 }
 
 const VIEWER_CSS = `
@@ -262,8 +270,11 @@ ${buildSharedSvgInteractionScript()}
   function setCanvas(mode) {
     document.body.setAttribute("data-canvas", mode);
     if (canvasBtn) {
+      var labels = payload.labels || {};
       canvasBtn.setAttribute("aria-pressed", mode === "dark" ? "true" : "false");
-      canvasBtn.textContent = mode === "dark" ? "Light Canvas" : "Dark Canvas";
+      canvasBtn.textContent = mode === "dark"
+        ? (labels.lightCanvas || "Light Canvas")
+        : (labels.darkCanvas || "Dark Canvas");
     }
   }
 
@@ -366,10 +377,22 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
 
   const activeVariant =
     variants.find((v) => v.id === input.theme) ?? variants[0]!;
+  const locale = resolveChartLocale(
+    {
+      title: input.title,
+      subtitle: input.subtitle,
+      source: input.source,
+      note: input.note,
+      caption: input.caption,
+    },
+    input.lang,
+  );
+  const labels = getPressPlotLabels(locale);
+
   const safeTitle = escapeHtml(input.title);
   const safeSubtitle = input.subtitle ? escapeHtml(input.subtitle) : "";
-  const safeSource = input.source ? escapeHtml(input.source) : "";
-  const safeNote = input.note ? escapeHtml(input.note) : "";
+  const safeSource = input.source ? escapeHtml(formatSourceText(input.source, locale)) : "";
+  const safeNote = input.note ? escapeHtml(formatNoteText(input.note, locale)) : "";
   const safeCaption = input.caption ? escapeHtml(input.caption) : "";
   const safeTheme = escapeHtml(input.theme);
   const safeChartType = escapeHtml(input.chartType);
@@ -377,12 +400,12 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
 
   const metaParts: string[] = [];
   if (safeCaption) metaParts.push(safeCaption);
-  if (safeNote) metaParts.push(`Note: ${safeNote}`);
-  if (safeSource) metaParts.push(`Source: ${safeSource}`);
+  if (safeNote) metaParts.push(safeNote);
+  if (safeSource) metaParts.push(safeSource);
 
   const optionsHtml =
     variants.length > 1
-      ? `<select id="pp-theme-select" class="pp-select" aria-label="Theme">` +
+      ? `<select id="pp-theme-select" class="pp-select" aria-label="${escapeHtml(labels.themeSelectAria)}">` +
         variants
           .map((v) => {
             const selected = v.id === activeVariant.id ? " selected" : "";
@@ -390,7 +413,7 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
           })
           .join("") +
         `</select>` +
-        `<button type="button" id="pp-compare-btn" class="pp-btn" aria-pressed="false">Compare</button>`
+        `<button type="button" id="pp-compare-btn" class="pp-btn" aria-pressed="false">${escapeHtml(labels.compare)}</button>`
       : "";
 
   const cardsHtml = variants
@@ -413,7 +436,7 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
 
   const scoreText =
     input.lint !== undefined
-      ? `Lint score: ${Math.round(input.lint.score)}/100`
+      ? labels.lintScore(Math.round(input.lint.score))
       : "";
 
   const embeddedPayload = {
@@ -426,6 +449,12 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
     height: input.height,
     adaptiveDark: Boolean(input.adaptiveDark),
     idPrefix: input.idPrefix,
+    labels: {
+      lightCanvas: labels.lightCanvas,
+      darkCanvas: labels.darkCanvas,
+      compare: labels.compare,
+      downloadSvg: labels.downloadSvg,
+    },
     lint: input.lint
       ? {
           score: input.lint.score,
@@ -442,7 +471,7 @@ export function wrapInteractiveHtml(input: HtmlWrapperInput): string {
   const jsonScript = safeJsonForScript(embeddedPayload);
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -459,8 +488,8 @@ ${safeSubtitle ? `<p class="pp-page-sub">${safeSubtitle}</p>` : ""}
 </div>
 <div class="pp-controls">
 ${optionsHtml}
-<button type="button" id="pp-canvas-btn" class="pp-btn" aria-pressed="${activeVariant.isDark ? "true" : "false"}">${activeVariant.isDark ? "Light Canvas" : "Dark Canvas"}</button>
-<button type="button" id="pp-download-btn" class="pp-btn pp-btn-primary">Download SVG</button>
+<button type="button" id="pp-canvas-btn" class="pp-btn" aria-pressed="${activeVariant.isDark ? "true" : "false"}">${escapeHtml(activeVariant.isDark ? labels.lightCanvas : labels.darkCanvas)}</button>
+<button type="button" id="pp-download-btn" class="pp-btn pp-btn-primary">${escapeHtml(labels.downloadSvg)}</button>
 </div>
 </header>
 <main id="pp-stage" class="pp-stage">

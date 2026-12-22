@@ -571,7 +571,7 @@ async function auditInteractiveHtml(cdp, sessionId, baseUrl, chartType) {
   return { chartType, ...probe, errors, cspViolations };
 }
 
-async function auditMultiChartReport(cdp, sessionId, baseUrl) {
+async function auditMultiChartReport(cdp, sessionId, baseUrl, fixtureKey = "report-v020", expectedLang = null) {
   const errors = [];
   const cspViolations = [];
   const onConsole = (params, sid) => {
@@ -593,7 +593,7 @@ async function auditMultiChartReport(cdp, sessionId, baseUrl) {
   cdp.on("Runtime.exceptionThrown", onExc);
   cdp.on("Log.entryAdded", onLog);
 
-  await waitForLoad(cdp, sessionId, `${baseUrl}/__qa_html__/report-v020.html`);
+  await waitForLoad(cdp, sessionId, `${baseUrl}/__qa_html__/${fixtureKey}.html`);
 
   const probe = await evaluate(
     cdp,
@@ -639,6 +639,11 @@ async function auditMultiChartReport(cdp, sessionId, baseUrl) {
       if (tabs.length !== 3 || sections.length !== 3 || themeBtns.length < 2 || !expandBtn || !tooltip) {
         failures.push("Missing expected report chrome elements");
         return { ok: false, failures, duplicateIds, violations };
+      }
+
+      const expectedLangVal = ${JSON.stringify(expectedLang)};
+      if (expectedLangVal && document.documentElement.lang !== expectedLangVal) {
+        failures.push("Expected <html lang=" + expectedLangVal + "> got " + document.documentElement.lang);
       }
 
       // Initially only first section is visible
@@ -792,8 +797,9 @@ async function auditMultiChartReport(cdp, sessionId, baseUrl) {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const nextTheme = document.body.getAttribute("data-report-theme");
         const nextIsDark = document.body.getAttribute("data-is-dark");
+        const expectedPlateCount = document.querySelectorAll('.pp-plate').length;
         const visibleVariants = Array.from(document.querySelectorAll('.pp-plate-variant:not([hidden])'));
-        const allMatchAlt = visibleVariants.length === 4 && visibleVariants.every((v) => v.getAttribute("data-theme-id") === altId);
+        const allMatchAlt = visibleVariants.length === expectedPlateCount && visibleVariants.every((v) => v.getAttribute("data-theme-id") === altId);
         themeSwitchOk = nextTheme === altId && nextIsDark !== initialIsDark && allMatchAlt;
         if (!themeSwitchOk) failures.push("Theme switch to dark variant failed");
         await measureVisibleSvgs(nextTheme);
@@ -1218,6 +1224,121 @@ async function main() {
         },
       });
       htmlFixtures.set("report-v020", reportRes.html);
+
+      const zhReportRes = core.renderReport({
+        theme: "editorial",
+        themeSwitch: "pair",
+        layout: "tabs",
+        kicker: "合成简报 · 2026 Q4",
+        title: "连接池优化使核心接口 P95 延迟下降 61%",
+        subtitle: "纯合成数据验证报告：覆盖时序趋势、瀑布拆解与结构占比",
+        meta: [
+          { label: "统计周期", value: "2026 Q4" },
+          { label: "样本属性", value: "100% 合成数据" },
+        ],
+        kpis: [
+          { label: "P95 延迟", value: "19 ms", delta: "−61%", trend: "positive", note: "较基线显著下降" },
+          { label: "系统可用率", value: "99.96%", delta: "+0.04%", trend: "positive", note: "季度均值" },
+          { label: "错误率", value: "0.04%", delta: "−0.03 pp", trend: "positive", note: "全链路合成监测" },
+        ],
+        sections: [
+          {
+            id: "latency-trend",
+            kicker: "第一部分",
+            title: "延迟趋势",
+            summary: "接入连接池与本地缓存后，核心链路中位与分位延迟连续四个季度回落。",
+            charts: [
+              {
+                type: "line",
+                kicker: "趋势对比",
+                title: "优化组 P95 延迟降至 20 毫秒以内",
+                subtitle: "各季度响应延迟对比（ms）",
+                source: "合成基准数据集",
+                note: "数值越低越好",
+                x: "q",
+                y: "ms",
+                series: "group",
+                highlight: ["优化组"],
+                yAxis: { format: "ms", includeZero: true },
+                data: [
+                  { q: "Q1", group: "优化组", ms: 49 },
+                  { q: "Q2", group: "优化组", ms: 37 },
+                  { q: "Q3", group: "优化组", ms: 26 },
+                  { q: "Q4", group: "优化组", ms: 19 },
+                  { q: "Q1", group: "对照组", ms: 54 },
+                  { q: "Q2", group: "对照组", ms: 51 },
+                  { q: "Q3", group: "对照组", ms: 48 },
+                  { q: "Q4", group: "对照组", ms: 47 },
+                ],
+              },
+            ],
+            callout: {
+              title: "核心结论",
+              body: "连接池复用消除了建连抖动，使高并发波峰期的尾延迟保持平稳。",
+              emphasis: "accent",
+            },
+          },
+          {
+            id: "latency-bridge",
+            kicker: "第二部分",
+            title: "归因拆解",
+            summary: "瀑布图量化了各项改造对整体延迟下降的贡献，末尾自动生成中文合计柱。",
+            charts: [
+              {
+                type: "waterfall",
+                title: "延迟从 49ms 降至 19ms 的关键因素拆解",
+                subtitle: "单次请求平均耗时变化（ms）",
+                source: "合成归因模型",
+                x: "step",
+                y: "delta",
+                stepType: "kind",
+                yAxis: { format: "ms" },
+                data: [
+                  { step: "基线", delta: 49, kind: "start" },
+                  { step: "连接池", delta: -14, kind: "delta" },
+                  { step: "本地缓存", delta: -11, kind: "delta" },
+                  { step: "序列化", delta: -5, kind: "delta" },
+                ],
+              },
+            ],
+          },
+          {
+            id: "traffic-mix",
+            kicker: "第三部分",
+            title: "流量结构",
+            summary: "宽度与高度双维度展示各渠道规模与协议占比，长尾项自动合并为“其他”。",
+            charts: [
+              {
+                type: "marimekko",
+                title: "核心流量占总规模 75%，长尾项自动归并",
+                subtitle: "列宽代表总流量份额，色块高度代表协议构成",
+                source: "合成流量分布",
+                x: "cat",
+                series: "mode",
+                y: "val",
+                otherThreshold: 0.05,
+                data: [
+                  { cat: "核心流量", mode: "长连接", val: 50 },
+                  { cat: "核心流量", mode: "短连接", val: 25 },
+                  { cat: "常规通道", mode: "长连接", val: 8 },
+                  { cat: "常规通道", mode: "短连接", val: 4 },
+                  { cat: "实验分组", mode: "长连接", val: 4 },
+                  { cat: "实验分组", mode: "短连接", val: 2 },
+                  { cat: "灰测节点", mode: "长连接", val: 2 },
+                  { cat: "灰测节点", mode: "短连接", val: 2 },
+                  { cat: "备用链路", mode: "长连接", val: 2 },
+                  { cat: "备用链路", mode: "短连接", val: 1 },
+                ],
+              },
+            ],
+          },
+        ],
+        footer: {
+          source: "合成基准测试数据",
+          note: "仅用于中文排版与交互验收",
+        },
+      });
+      htmlFixtures.set("report-zh-v021", zhReportRes.html);
     }
   }
 
@@ -1422,15 +1543,30 @@ async function main() {
     const reportFailures = [];
     if (htmlFixtures.has("report-v020")) {
       const rp = await createPageClient(cdp);
-      reportQa = await auditMultiChartReport(cdp, rp.sessionId, baseUrl);
+      reportQa = await auditMultiChartReport(cdp, rp.sessionId, baseUrl, "report-v020", "en");
       if (!reportQa.ok || reportQa.errors.length > 0 || reportQa.cspViolations.length > 0) {
         reportFailures.push(reportQa);
-        console.log(`\nFAIL multi-chart report QA: ${JSON.stringify(reportQa, null, 2)}`);
+        console.log(`\nFAIL multi-chart report QA (EN): ${JSON.stringify(reportQa, null, 2)}`);
       } else {
         console.log(
-          `\nPASS multi-chart report QA: variants=${reportQa.svgVariantsChecked}, texts=${reportQa.totalReportTexts}, ` +
+          `\nPASS multi-chart report QA (EN): variants=${reportQa.svgVariantsChecked}, texts=${reportQa.totalReportTexts}, ` +
             `dupIds=0, tabClick=${reportQa.tabClickOk}, arrowRight=${reportQa.arrowKeyOk}, expandAll=${reportQa.expandOk}, ` +
             `themeSwitch=${reportQa.themeSwitchOk}, hoveredPlates=${reportQa.hoverResults.length}, printAllVisible=${reportQa.printCheck.allVisible}, ` +
+            `consoleErrors=0, cspViolations=0`,
+        );
+      }
+    }
+    if (htmlFixtures.has("report-zh-v021")) {
+      const rpZh = await createPageClient(cdp);
+      const reportZhQa = await auditMultiChartReport(cdp, rpZh.sessionId, baseUrl, "report-zh-v021", "zh-CN");
+      if (!reportZhQa.ok || reportZhQa.errors.length > 0 || reportZhQa.cspViolations.length > 0) {
+        reportFailures.push(reportZhQa);
+        console.log(`\nFAIL multi-chart report QA (ZH): ${JSON.stringify(reportZhQa, null, 2)}`);
+      } else {
+        console.log(
+          `PASS multi-chart report QA (ZH): variants=${reportZhQa.svgVariantsChecked}, texts=${reportZhQa.totalReportTexts}, ` +
+            `dupIds=0, tabClick=${reportZhQa.tabClickOk}, arrowRight=${reportZhQa.arrowKeyOk}, expandAll=${reportZhQa.expandOk}, ` +
+            `themeSwitch=${reportZhQa.themeSwitchOk}, hoveredPlates=${reportZhQa.hoverResults.length}, printAllVisible=${reportZhQa.printCheck.allVisible}, ` +
             `consoleErrors=0, cspViolations=0`,
         );
       }

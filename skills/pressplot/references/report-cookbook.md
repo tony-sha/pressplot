@@ -4,6 +4,8 @@ PressPlot compiles a single `ReportSpec` JSON document into a **self-contained, 
 
 Every chart inside the report receives a deterministic, collision-free DOM ID prefix so even identical `ChartSpec`s can coexist cleanly in one HTML document.
 
+> **Language Matching Rule:** Match the user's conversation language across all text fields (`kicker`, `title`, `subtitle`, `meta`, `kpis`, `summary`, `callout`, `footer`, and child chart fields) and pass `lang: "zh-CN"` / `"en"` (or `"auto"` to auto-detect from report content). Child charts inherit the resolved report locale unless overridden by a chart-level non-`"auto"` `lang`. Traditional Chinese tags (`zh-TW`, `zh-HK`) normalize to Simplified `zh-CN` chrome in v0.2.x.
+
 ---
 
 ## 1. Complete Synthetic `ReportSpec` Recipe (Masthead + KPI Strip + 2 Sections × 2 Plates + Callout + Footer)
