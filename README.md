@@ -304,6 +304,12 @@ Each theme is a complete visual grammar — surface grain/patterns, framing rule
 
 ---
 
+## Related Open-Source Tools
+
+- **[riglint](https://github.com/tony-sha/riglint)** — Zero-dependency static auditor for AI coding agent rigs: Context Tax, Skill trigger collisions & cross-agent drift.
+
+---
+
 ## License
 
 MIT — Copyright (c) 2026 [tony-sha](https://github.com/tony-sha). See [LICENSE](LICENSE) and [CHANGELOG.md](CHANGELOG.md).
