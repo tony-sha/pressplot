@@ -1,4 +1,4 @@
-import type { ThemeFrameResult, ThemeTokens } from "../types/index.js";
+import type { ReportLocale, ThemeFrameResult, ThemeTokens } from "../types/index.js";
 import { buildAdaptiveDarkCss } from "../themes/index.js";
 import { hashSpec } from "../utils/hash.js";
 import { fmtCoord } from "../utils/number-format.js";
@@ -19,6 +19,7 @@ export interface BuildThemeFrameOptions {
   note?: string;
   caption?: string;
   plate?: string;
+  locale?: ReportLocale;
   legendItems?: readonly string[];
   legendMode?: "auto" | "top" | "none";
   directLabels?: boolean;
@@ -385,6 +386,7 @@ export function buildThemeFrame(opts: BuildThemeFrameOptions): ThemeFrameResult 
     note: opts.note,
     caption: opts.caption,
     plate: opts.plate,
+    locale: opts.locale,
     legendItems: opts.legendItems,
     legendMode: opts.legendMode,
     directLabels: opts.directLabels,

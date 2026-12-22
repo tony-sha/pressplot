@@ -310,6 +310,7 @@ export function renderSlope(
     minPlotHeight: Math.max(220, items.length * 20),
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox } = frame.boxes;

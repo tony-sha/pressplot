@@ -1,4 +1,11 @@
-import type { ChartSpec, ChartType, ConcreteThemeId, DataRow, ThemeId } from "./spec.js";
+import type {
+  ChartSpec,
+  ChartType,
+  ConcreteThemeId,
+  DataRow,
+  LocaleOption,
+  ThemeId,
+} from "./spec.js";
 
 export type LintSeverity = "error" | "warning" | "info";
 
@@ -42,6 +49,7 @@ export interface RenderOptions {
   format?: RenderFormat;
   theme?: ThemeId;
   adaptiveDark?: boolean;
+  lang?: LocaleOption;
   compact?: boolean;
   width?: number;
   height?: number;

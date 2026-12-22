@@ -248,6 +248,7 @@ export function renderSparkgrid(
     minPlotHeight: minPlotH,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox } = frame.boxes;

@@ -12,6 +12,7 @@ import type {
   ThemeId,
 } from "../types/index.js";
 import { CHART_TYPES, PressPlotError, THEME_IDS } from "../types/index.js";
+import { LOCALE_OPTIONS, parseLocaleOptionOrThrow } from "../utils/locale.js";
 import type { WriteSandbox } from "./sandbox.js";
 
 const REPORT_LAYOUTS: readonly ReportLayoutMode[] = ["tabs", "scroll"];
@@ -69,6 +70,12 @@ const OUTPUT_PROPS = {
     enum: [...THEME_IDS],
     description: "Art-directed theme ID (9 concrete themes + auto).",
   },
+  lang: {
+    type: "string",
+    enum: [...LOCALE_OPTIONS],
+    description:
+      "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK normalize to zh-CN). Defaults to auto-detecting from input text.",
+  },
   adaptiveDark: {
     type: "boolean",
     description: "Emit scoped prefers-color-scheme: dark CSS overrides.",
@@ -124,6 +131,11 @@ export const PRESSPLOT_MCP_TOOLS: McpToolDefinition[] = [
             note: { type: "string" },
             plate: { type: "string" },
             theme: { type: "string", enum: [...THEME_IDS] },
+            lang: {
+              type: "string",
+              enum: [...LOCALE_OPTIONS],
+              description: "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
+            },
             data: { type: "array", items: { type: "object" } },
           },
         },
@@ -165,7 +177,7 @@ export const PRESSPLOT_MCP_TOOLS: McpToolDefinition[] = [
         },
         spec: {
           type: "object",
-          description: "Optional partial ChartSpec overrides (x, y, series, title, subtitle, source, etc.).",
+          description: "Optional partial ChartSpec overrides (x, y, series, title, subtitle, source, lang, etc.).",
         },
         ...OUTPUT_PROPS,
       },
@@ -272,6 +284,11 @@ export const PRESSPLOT_MCP_TOOLS: McpToolDefinition[] = [
             theme: { type: "string", enum: [...THEME_IDS] },
             themeSwitch: { type: "string", enum: ["pair", "none", "all"] },
             layout: { type: "string", enum: ["tabs", "scroll"] },
+            lang: {
+              type: "string",
+              enum: [...LOCALE_OPTIONS],
+              description: "Output chrome locale ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
+            },
             kicker: { type: "string" },
             title: { type: "string" },
             subtitle: { type: "string" },
@@ -295,6 +312,12 @@ export const PRESSPLOT_MCP_TOOLS: McpToolDefinition[] = [
           type: "string",
           enum: ["pair", "none", "all"],
           description: "Pre-rendered theme variants ('pair' default, 'none', or 'all').",
+        },
+        lang: {
+          type: "string",
+          enum: [...LOCALE_OPTIONS],
+          description:
+            "Optional output chrome locale override ('auto', 'en', 'zh-CN', 'zh'; zh-TW/zh-HK map to zh-CN).",
         },
         outputPath: {
           type: "string",
@@ -527,12 +550,14 @@ function buildReportResponse(
 function parseRenderOptions(args: Record<string, unknown>) {
   const format: RenderFormat = args.format === "html" ? "html" : "svg";
   const theme = typeof args.theme === "string" ? (args.theme as ThemeId) : undefined;
+  const lang = parseLocaleOptionOrThrow(args.lang, "lang");
   const adaptiveDark = typeof args.adaptiveDark === "boolean" ? args.adaptiveDark : undefined;
   const width = typeof args.width === "number" ? args.width : undefined;
   const height = typeof args.height === "number" ? args.height : undefined;
   return {
     format,
     theme,
+    lang,
     adaptiveDark,
     compact: true,
     width,
@@ -676,11 +701,13 @@ export function executeMcpTool(
           REPORT_THEME_SWITCHES,
           "themeSwitch",
         );
+        const lang = parseLocaleOptionOrThrow(args.lang, "lang");
         const reportSpec: ReportSpec = {
           ...(args.spec as unknown as ReportSpec),
           ...(theme !== undefined ? { theme } : {}),
           ...(layout !== undefined ? { layout } : {}),
           ...(themeSwitch !== undefined ? { themeSwitch } : {}),
+          ...(lang !== undefined ? { lang } : {}),
         };
         if (typeof args.outputPath === "string") {
           assertReportHtmlExtension(sandbox, args.outputPath);

@@ -392,6 +392,7 @@ export function renderLine(
     minPlotHeight: 210,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox, rightGutter } = frame.boxes;

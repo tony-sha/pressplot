@@ -405,6 +405,7 @@ export function renderArea(
     minPlotHeight: 210,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox } = frame.boxes;

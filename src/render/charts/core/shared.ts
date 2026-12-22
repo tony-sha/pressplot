@@ -10,6 +10,7 @@ import {
   type LintFinding,
   type Rect,
   type RenderTelemetry,
+  type ReportLocale,
   type ThemeFrameResult,
   type ThemeId,
   type ThemeTokens,
@@ -52,6 +53,7 @@ export interface CoreChartRendererContext {
   height?: number;
   compact?: boolean;
   hashSeed?: string;
+  locale?: ReportLocale;
 }
 
 export interface CoreChartRenderOutput {

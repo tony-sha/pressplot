@@ -1,5 +1,6 @@
 import type {
   ChartSpec,
+  LocaleOption,
   PressPlotCore,
   RenderResult,
   ReportLayoutMode,
@@ -783,7 +784,13 @@ function applyLanguage(lang: UiLang): void {
   renderLinter(state.lastResult);
   if (state.mode === "report") {
     renderReportPreview();
+  } else if (state.core) {
+    renderFromEditor();
   }
+}
+
+function currentLocaleOption(): LocaleOption {
+  return state.lang === "zh" ? "zh-CN" : "en";
 }
 
 function buildActiveReportSpec(): ReportSpec {
@@ -792,6 +799,7 @@ function buildActiveReportSpec(): ReportSpec {
     theme: state.themeId,
     layout: state.reportLayout,
     themeSwitch: state.reportThemeSwitch,
+    lang: currentLocaleOption(),
   };
 }
 
@@ -822,7 +830,9 @@ function renderReportPreview(): void {
     frame.srcdoc = result.html;
     downloadBtn.disabled = false;
     meta.textContent =
-      `${result.chartCount} plates · ${result.theme} · avg ${result.lintSummary.averageScore}/100 · ${(result.bytes / 1024).toFixed(1)} KiB · ${t("reportReady")}`;
+      state.lang === "zh"
+        ? `${result.chartCount} 张图版 · ${result.theme} · 均分 ${result.lintSummary.averageScore}/100 · ${(result.bytes / 1024).toFixed(1)} KiB · ${t("reportReady")}`
+        : `${result.chartCount} plates · ${result.theme} · avg ${result.lintSummary.averageScore}/100 · ${(result.bytes / 1024).toFixed(1)} KiB · ${t("reportReady")}`;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     state.lastReportResult = null;
@@ -936,6 +946,7 @@ function renderFromEditor(): void {
       format: "svg",
       theme: state.themeId,
       adaptiveDark: state.themeId === "auto",
+      lang: currentLocaleOption(),
     });
     const ok = mountSafeSvg(result.svg);
     if (!ok) {
@@ -1181,6 +1192,7 @@ function bindEvents(): void {
         format: "html",
         theme: state.themeId,
         adaptiveDark: state.themeId === "auto",
+        lang: currentLocaleOption(),
       });
       const html = res.html ?? res.content;
       state.lastHtml = html;

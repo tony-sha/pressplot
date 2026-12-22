@@ -49,6 +49,9 @@ export const THEME_IDS = [...CONCRETE_THEME_IDS, "auto"] as const;
 export type ConcreteThemeId = (typeof CONCRETE_THEME_IDS)[number];
 export type ThemeId = (typeof THEME_IDS)[number];
 
+export type ReportLocale = "en" | "zh-CN";
+export type LocaleOption = "auto" | "en" | "zh-CN" | "zh";
+
 /**
  * Cell value permitted in tabular `data` rows.
  * Includes `boolean` for `upset` set-membership columns; runtime
@@ -110,6 +113,8 @@ export interface ChartSpec {
   type: ChartType;
   theme?: ThemeId;
   adaptiveDark?: boolean;
+  /** Output chrome locale (`"auto"` detects from input text; Traditional Chinese tags normalize to `"zh-CN"`). */
+  lang?: LocaleOption;
 
   /** Editorial chrome */
   kicker?: string;

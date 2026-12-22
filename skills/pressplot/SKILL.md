@@ -59,6 +59,7 @@ See [`references/chart-recipes.md`](references/chart-recipes.md) for exact requi
 
 ## 4. Typography, Scale & Annotation Rules
 
+- **Language matching rule:** match the user's conversation language across all visible text fields (`title`, `subtitle`, `kicker`, `source`, `note`, `summary`, `meta`, `kpis`, `callout`, `footer`) and explicitly pass `lang: "zh-CN"` / `"en"` (or omit / pass `"auto"` to auto-detect from input text; `zh-TW`/`zh-HK` map to `zh-CN` chrome in v0.2.x).
 - **Insight-led headline:** state the takeaway, not `"X vs Y"`. Pair with units (`subtitle` or `yAxis.format`), `source`, and `highlight` when plotting >3 series.
 - **Kicker casing (`kickerTransform`):** default `"auto"` uppercases only pure-ASCII editorial kickers; CJK/fullwidth text and technical tokens (`p99`, `24ms`, `metric_group=14`, `v0.1`) keep their original casing. Set `"none"` or `"uppercase"` to override.
 - **Percentage contract:** `format: "percent"` treats numbers strictly as **`0..100` percentage points** (never auto-multiplies `0..1`). Bounds clamp cleanly to `[0, 100]` (or `[0, 1]` when all values are `<= 1`) unless negative/explicit out-of-range values exist.

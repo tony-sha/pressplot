@@ -6,6 +6,7 @@ import {
   type WaterfallStepType,
 } from "../../../types/index.js";
 import { computeNiceScale, resolvePercentClampBounds } from "../../../utils/nice-scale.js";
+import { getPressPlotLabels, resolveChartLocale } from "../../../utils/locale.js";
 import {
   fmtCoord,
   formatValue,
@@ -191,8 +192,9 @@ export function renderWaterfall(
   }
 
   if (!hasExplicitTotal && spec.showTotal !== false) {
+    const locale = ctx?.locale ?? resolveChartLocale(spec);
     steps.push({
-      label: spec.totalLabel?.trim() || "Total",
+      label: spec.totalLabel?.trim() || getPressPlotLabels(locale).total,
       role: "total",
       start: 0,
       end: normalizeZero(running),
@@ -263,6 +265,7 @@ export function renderWaterfall(
     minPlotHeight: 220,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale ?? resolveChartLocale(spec),
   });
 
   const { plotBox } = frame.boxes;

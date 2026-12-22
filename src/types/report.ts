@@ -1,4 +1,10 @@
-import type { ChartSpec, ConcreteThemeId, ThemeId } from "./spec.js";
+import type {
+  ChartSpec,
+  ConcreteThemeId,
+  LocaleOption,
+  ReportLocale,
+  ThemeId,
+} from "./spec.js";
 import type { LintFinding } from "./result.js";
 
 /** Hard limits enforced at runtime for `renderReport()`. */
@@ -85,6 +91,8 @@ export interface ReportSpec {
   themeSwitch?: ReportThemeSwitchMode;
   /** Default `"tabs"`. */
   layout?: ReportLayoutMode;
+  /** Output chrome locale (`"auto"` detects from report content; Traditional Chinese tags normalize to `"zh-CN"`). */
+  lang?: LocaleOption;
 
   /** Publication masthead */
   kicker?: string;
@@ -125,4 +133,6 @@ export interface ReportResult {
   theme: ConcreteThemeId;
   chartCount: number;
   lintSummary: ReportLintSummary;
+  /** Resolved report chrome locale (always populated by `renderReport()`, optional for backward compatibility). */
+  locale?: ReportLocale;
 }

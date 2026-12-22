@@ -1,4 +1,5 @@
-import type { FrameBoxes, Rect, ThemeTokens } from "../types/index.js";
+import type { FrameBoxes, Rect, ReportLocale, ThemeTokens } from "../types/index.js";
+import { formatNoteText, formatSourceText } from "../utils/locale.js";
 import { isCjkOrFullwidth, measureText, wrapText } from "../utils/text-metrics.js";
 import { labels1DFit } from "./collision-1d.js";
 
@@ -14,6 +15,7 @@ export interface ComputeFrameInput {
   note?: string;
   caption?: string;
   plate?: string;
+  locale?: ReportLocale;
   legendItems?: readonly string[];
   legendMode?: "auto" | "top" | "none";
   directLabels?: boolean;
@@ -247,10 +249,11 @@ export function computeEditorialFrame(input: ComputeFrameInput): ComputedFrame {
       })
     : { lines: [], width: 0, height: 0, lineHeight: 0, truncated: false };
 
+  const locale: ReportLocale = input.locale ?? "en";
   const footerParts: string[] = [];
   if (input.caption) footerParts.push(input.caption);
-  if (input.note) footerParts.push(`Note: ${input.note}`);
-  if (input.source) footerParts.push(`Source: ${input.source}`);
+  if (input.note) footerParts.push(formatNoteText(input.note, locale));
+  if (input.source) footerParts.push(formatSourceText(input.source, locale));
   const footerText = footerParts.join("  ·  ");
   const footerWrap = footerText
     ? wrapText(footerText, contentWidth, footerSize, {

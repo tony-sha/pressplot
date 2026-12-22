@@ -269,6 +269,7 @@ export function renderDumbbell(
     minPlotHeight: orientation === "horizontal" ? Math.max(180, items.length * 32 + 16) : 220,
     hashSeed: ctx?.hashSeed,
     compact,
+    locale: ctx?.locale,
   });
 
   const { plotBox } = frame.boxes;

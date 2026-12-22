@@ -6,6 +6,7 @@ import {
   type RenderOptions,
   type RenderResult,
 } from "../types/index.js";
+import { resolveChartLocale } from "../utils/locale.js";
 import { utf8ByteLength } from "./charts/bespoke/shared.js";
 import { isBespokeChartType, renderBespokeChart } from "./charts/bespoke/index.js";
 import { renderCoreChart } from "./charts/core/index.js";
@@ -75,7 +76,10 @@ export function renderChart(
     ...(options?.title !== undefined ? { title: options.title } : {}),
     ...(options?.subtitle !== undefined ? { subtitle: options.subtitle } : {}),
     ...(options?.source !== undefined ? { source: options.source } : {}),
+    ...(options?.lang !== undefined ? { lang: options.lang } : {}),
   };
+
+  const locale = resolveChartLocale(effectiveSpec, options?.lang);
 
   let baseResult: RenderResult;
   if (isBespokeChartType(effectiveSpec.type)) {
@@ -89,6 +93,7 @@ export function renderChart(
       subtitle: options?.subtitle,
       source: options?.source,
       hashSeed: options?.hashSeed,
+      locale,
     });
   } else {
     const out = renderCoreChart(effectiveSpec, {
@@ -98,6 +103,7 @@ export function renderChart(
       height: options?.height,
       compact: options?.compact,
       hashSeed: options?.hashSeed,
+      locale,
     });
     const lint = buildLintReport(out.findings);
     baseResult = {
@@ -133,6 +139,7 @@ export function renderChart(
       lint: baseResult.lint,
       telemetry: baseResult.telemetry,
       data: options.includeDataPayload ? effectiveSpec.data : undefined,
+      lang: locale,
     });
     return {
       ...baseResult,
