@@ -6,7 +6,7 @@ Every chart inside the report receives a deterministic, collision-free DOM ID pr
 
 ---
 
-## 1. Complete Synthetic `ReportSpec` Recipe (Masthead + KPI Strip + 2 Sections × 4 Plates + Callout + Footer)
+## 1. Complete Synthetic `ReportSpec` Recipe (Masthead + KPI Strip + 2 Sections × 2 Plates + Callout + Footer)
 
 All data below is 100% synthetic and safe to copy-paste as a starting template.
 
@@ -27,8 +27,8 @@ All data below is 100% synthetic and safe to copy-paste as a starting template.
   ],
   "kpis": [
     { "label": "Median Render", "value": "19 ms", "delta": "−61%", "trend": "positive", "note": "800×460 SVG" },
-    { "label": "Bundle Weight", "value": "0.4 MB", "delta": "−96%", "trend": "positive", "note": "vs headless export" },
-    { "label": "Energy Efficiency", "value": "66.8%", "delta": "+4.2 pp", "trend": "positive", "note": "productive end-use" },
+    { "label": "Bundle Weight", "value": "0.4 MB", "delta": "−99.8%", "trend": "positive", "note": "vs headless export" },
+    { "label": "Energy Efficiency", "value": "86.7%", "delta": "+4.2 pp", "trend": "positive", "note": "productive end-use" },
     { "label": "Avg Lint Score", "value": "96/100", "delta": "+9", "trend": "positive", "note": "0 errors" }
   ],
   "sections": [
@@ -67,8 +67,8 @@ All data below is 100% synthetic and safe to copy-paste as a starting template.
         },
         {
           "type": "bar",
-          "kicker": "INSTALL WEIGHT",
-          "title": "Zero-dependency packages install far faster than browser bundles",
+          "kicker": "PACKAGE FOOTPRINT",
+          "title": "Zero-dependency packages carry a fraction of browser bundle footprint",
           "subtitle": "Unpacked disk footprint (MB), representative tools",
           "source": "Synthetic packaging survey",
           "x": "tool",
@@ -103,7 +103,7 @@ All data below is 100% synthetic and safe to copy-paste as a starting template.
         {
           "type": "sankey",
           "kicker": "FLOW BALANCE",
-          "title": "Two-thirds of generated capacity reaches productive end-use",
+          "title": "86.7% of generated capacity reaches productive end-use",
           "subtitle": "Annual illustrative energy balance (TWh)",
           "source": "Synthetic grid model",
           "sourceField": "from",
@@ -180,7 +180,31 @@ Start the MCP server with `--output-dir <dir>` so `.html` output stays compact b
 {
   "tool": "pressplot_report",
   "arguments": {
-    "spec": { "title": "...", "sections": [] },
+    "spec": {
+      "title": "Q2 Latency Brief",
+      "sections": [
+        {
+          "title": "Service Latency",
+          "charts": [
+            {
+              "type": "bar",
+              "title": "Service C has the lowest current latency",
+              "subtitle": "p95 response time (ms)",
+              "source": "Synthetic benchmark",
+              "x": "service",
+              "y": "latency_ms",
+              "orientation": "horizontal",
+              "yAxis": { "label": "Response time (ms)", "format": "ms" },
+              "data": [
+                { "service": "Service A", "latency_ms": 48 },
+                { "service": "Service B", "latency_ms": 34 },
+                { "service": "Service C", "latency_ms": 19 }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "theme": "editorial",
     "layout": "tabs",
     "themeSwitch": "pair",

@@ -8,6 +8,7 @@
 
 [![npm version](https://img.shields.io/npm/v/pressplot.svg?color=b8292f)](https://www.npmjs.com/package/pressplot)
 [![Agent Skill on skills.sh](https://img.shields.io/badge/Agent_Skill-skills.sh-1a1918.svg)](https://skills.sh/tony-sha/pressplot/pressplot)
+[![Glama MCP server](https://glama.ai/mcp/servers/tony-sha/pressplot/badges/score.svg)](https://glama.ai/mcp/servers/tony-sha/pressplot)
 [![Zero runtime dependencies](https://img.shields.io/badge/dependencies-0-266a47.svg)](package.json)
 [![17 Charts x 9 Art Systems](https://img.shields.io/badge/charts-17%20%C3%97%209%20art%20systems-1a1918.svg)](#17-类图型总表)
 [![CI](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml/badge.svg)](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml)
