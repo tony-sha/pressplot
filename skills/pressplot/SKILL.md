@@ -81,15 +81,15 @@ npx pressplot lint spec.json --json
 # Generate paired light/dark SVGs for GitHub README <picture>
 npx pressplot gallery --out docs/assets --pairs
 
-# Render a multi-chart publication HTML report (accepts up to 4 MiB stdin/file)
+# Render a multi-chart publication HTML report (v0.2.0+; accepts up to 4 MiB stdin/file)
 npx pressplot report report.json -o report.html --theme editorial --layout tabs --theme-switch pair --strict
 ```
 
-**MCP notes:** Exposes 7 tools including `pressplot_report`. Start with `--output-dir <dir>` to enable sandboxed `.svg`/`.html` writes (`.html` only for `pressplot_report`; `overwrite: false` default; fail-closed without `--output-dir`). Omit `includeMarkup` when writing `outputPath` so JSON responses stay well below the 20 KiB inline limit.
+**MCP notes:** Exposes 7 tools including `pressplot_report` (v0.2.0+). Start with `--output-dir <dir>` to enable sandboxed `.svg`/`.html` writes (`.html` only for `pressplot_report`; `overwrite: false` default; fail-closed without `--output-dir`). Omit `includeMarkup` when writing `outputPath` so JSON responses stay well below the 20 KiB inline limit.
 
-**Pi notes:** Registers 5 tools including `pressplot_report`. Set `PRESSPLOT_OUTPUT_DIR` (or `outputDir` option) to enable sandboxed `.html` writes; unconfigured `outputPath` requests fail closed with `WRITE_DISABLED`.
+**Pi notes:** Registers 5 tools including `pressplot_report` (v0.2.0+). Set `PRESSPLOT_OUTPUT_DIR` (or `outputDir` option) to enable sandboxed `.html` writes; unconfigured `outputPath` requests fail closed with `WRITE_DISABLED`.
 
-## 6. Multi-Chart Publication Reports (`ReportSpec`)
+## 6. Multi-Chart Publication Reports (`ReportSpec`, v0.2.0+)
 
 Use `pressplot report` / `pressplot_report` when assembling a narrative brief with **1–12 sections**, **1–24 plates**, hairline KPI strip (`<= 6`), masthead metadata (`<= 8`), editorial callouts, and `@media print` PDF support.
 - Default `themeSwitch: "pair"` pre-renders 2 authentic art-faithful variants (primary + calibrated light/dark pair); use `"none"` for compact single-theme archives or `"all"` only when showcasing all 9 systems.
