@@ -5,6 +5,17 @@ All notable changes to **PressPlot** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-22
+
+### Added
+- **Input-language-adaptive reports & chart chrome (`lang`)**: Added pure browser-safe locale utilities (`src/utils/locale.ts`) with `ReportLocale` (`"en" | "zh-CN"`), `LocaleOption` (`"auto" | "en" | "zh-CN" | "zh"`), case-insensitive tag normalization (`en-US`/`en-GB` -> `en`, `zh-Hans`/`zh-TW`/`zh-HK` -> `zh-CN`), markup-aware prose ratio detection, and `formatSourceText`/`formatNoteText` double-prefix prevention.
+- **Complete `zh-CN` chrome localization across report, HTML viewer, and chart frames**: Localized report chrome (`图版 01`, `aria-label="核心指标"`, `来源：`, `${n} 张图版 · 排版均分 ${avg}/100`), single-chart interactive HTML wrapper (`<html lang>`, `浅色画布`/`深色画布`, `对照`, `下载 SVG`, `来源：`, `注：`, `排版分：N/100`, `aria-label="主题"`, embedded `payload.labels`), SVG frame footers, `waterfall` default total (`合计`), and `marimekko` tail grouping (`其他`), while keeping `REPORT_JS` byte-identical to the pinned CSP hash.
+- **CLI, MCP, Pi, Playground & Agent Skill language controls**: Added `--lang <auto|en|zh-CN>` to `pressplot render`, `from-csv`, and `report`, top-level `lang` plus `spec.lang` on MCP/Pi tools (zero `process.env` reads), Playground Report Mode status localization and live UI toggle propagation, and the Language Matching Rule in `skills/pressplot/SKILL.md` and `references/report-cookbook.md`.
+
+### Changed
+- Added Chinese 3-plate report verification to `scripts/qa-chrome.mjs` (both EN and ZH verified in headless Chrome with zero console/CSP errors and zero SVG text clips/overlaps) and 18 locale tests in `tests/locale.test.ts`.
+- Aligned `package.json`, `package-lock.json`, `server.json`, `.claude-plugin/*.json`, `VERSION`, Playground metadata, and E2E version checks to `0.2.1`.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
