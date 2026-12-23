@@ -14,6 +14,8 @@
 [![CI](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml/badge.svg)](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-4a453f.svg)](LICENSE)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tony-sha-pressplot-5a6a3ac9/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tony-sha-pressplot-5a6a3ac9)
+
 </div>
 
 PressPlot 将扁平的 JSON 或 CSV 表格直接渲染为 **8 类核心统计图**与 **9 类高阶定制信息图**，覆盖 **9 套独立艺术设计体系**。零运行时依赖、无需 Chromium/无头浏览器、跨平台逐字节确定性输出，并通过同一个包提供 **CLI**、**MCP Server**、**通用 Agent Skill**、**Pi Coding Agent 原生扩展** 以及 **零后端浏览器实时演练场**。

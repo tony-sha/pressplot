@@ -14,6 +14,8 @@
 [![CI](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml/badge.svg)](https://github.com/tony-sha/pressplot/actions/workflows/ci.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-4a453f.svg)](LICENSE)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tony-sha-pressplot-5a6a3ac9/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tony-sha-pressplot-5a6a3ac9)
+
 </div>
 
 PressPlot turns flat JSON or CSV data into **8 core publication charts** and **9 bespoke infographics** across **9 art-directed design systems** — with zero runtime dependencies, zero headless browser, byte-for-byte determinism, and native entry points for **CLI**, **MCP**, **Agent Skills**, **Pi Coding Agent**, and a **zero-backend browser Playground**.
